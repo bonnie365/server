@@ -726,6 +726,9 @@ TRANSACTIONAL_TARGET void trx_free_at_shutdown(trx_t *trx)
 	trx->state = TRX_STATE_NOT_STARTED;
 	ut_ad(!UT_LIST_GET_LEN(trx->lock.trx_locks));
 	ut_d(*trx->detailed_error = '\0');
+#ifdef WITH_WSREP
+	trx->wsrep = false;
+#endif /* WITH_WSREP */
 	trx->free();
 }
 
@@ -1774,7 +1777,17 @@ TRANSACTIONAL_INLINE inline void trx_t::commit_in_memory(mtr_t *mtr)
   if (wsrep)
   {
     wsrep= false;
-    wsrep_commit_ordered(mysql_thd);
+
+    /* mysql_thd is NULL here if the client of a prepare XA
+    transaction disconnects. In that case the thd is detached,
+    but the transaction remains alive, in prepared state in
+    the storage engine. See test case
+    galera_xa_client_disconnect and innobase_commit_by_xid()
+    in ha_innodb.cc */
+    if (mysql_thd)
+    {
+      wsrep_commit_ordered(mysql_thd);
+    }
   }
 #endif /* WITH_WSREP */
   lock.was_chosen_as_deadlock_victim= false;

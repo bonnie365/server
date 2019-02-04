@@ -1,5 +1,4 @@
-/* Copyright (C) 2015-2024 Codership Oy <info@codership.com>
-   Copyright (C) 2025-2026 MariaDB plc
+/* Copyright (C) 2015-2025 Codership Oy <info@codership.com>
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -52,6 +51,11 @@ class Wsrep_schema
   int init();
 
   /*
+   Clear membership and streaming tables for bootstrap
+  */
+  int clear_on_bootstrap();
+
+  /*
     Store wsrep view info into wsrep schema.
   */
   int store_view(THD*, const Wsrep_view& view);
@@ -80,7 +84,8 @@ class Wsrep_schema
                       wsrep::transaction_id transaction_id,
                       wsrep::seqno seqno,
                       int flags,
-                      const wsrep::const_buffer& data);
+                      const wsrep::const_buffer& data,
+                      const wsrep::xid& xid);
   /**
      Update existing fragment meta data. The fragment must have been
      inserted before using append_fragment().
@@ -115,17 +120,20 @@ class Wsrep_schema
      @param thd Pointer to THD object
      @param ws_meta Write set meta data for commit fragment.
      @param fragments Vector of fragments to be replayed
+     @param delete_after_replay Whether the replayed records should be
+                                removed from storage after replay
 
      @return Zero on success, non-zero on failure.
   */
   int replay_transaction(THD* thd,
                          Relay_log_info* rli,
                          const wsrep::ws_meta& ws_meta,
-                         const std::vector<wsrep::seqno>& fragments);
+                         const std::vector<wsrep::seqno>& fragments,
+                         bool remove_after_replay);
 
   /**
      Recover streaming transactions from SR table.
-     This method should be called after storage engines are initialized.
+     This method should be called after storage enignes are initialized.
      It will scan SR table and replay found streaming transactions.
 
      @param orig_thd The THD object of the calling thread.

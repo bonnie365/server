@@ -27,10 +27,10 @@ extern ulong wsrep_debug; // wsrep_mysqld.cc
 extern void WSREP_LOG(void (*fun)(const char* fmt, ...), const char* fmt, ...);
 
 #ifdef WITH_BLACKBOX
-#define WSREP_DEBUG(...)                                                \
-  {                                                                     \
-    if (wsrep_debug) sql_print_information( "WSREP: " __VA_ARGS__);     \
-    else sql_print_information_bb( "WSREP: " __VA_ARGS__);              \
+#define WSREP_DEBUG(...)                                              \
+  {                                                                   \
+    if (wsrep_debug) WSREP_LOG(sql_print_information, ##__VA_ARGS__); \
+    else WSREP_LOG(sql_print_information_bb, ##__VA_ARGS__);          \
   }
 #define WSREP_INFO_BB(...)  sql_print_information_bb( "WSREP: " __VA_ARGS__)
 #else /* WITH_BLACKBOX */

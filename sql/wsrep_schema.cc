@@ -35,6 +35,7 @@
 #include "sql_class.h"
 
 #include <mysql/psi/mysql_transaction.h>
+#include <algorithm>
 #include <string>
 #include <sstream>
 
@@ -44,66 +45,95 @@ LEX_CSTRING WSREP_LEX_CLUSTER= {STRING_WITH_LEN(WSREP_CLUSTER_TABLE)};
 LEX_CSTRING WSREP_LEX_MEMBERS= {STRING_WITH_LEN(WSREP_MEMBERS_TABLE)};
 LEX_CSTRING WSREP_LEX_ALLOWLIST= {STRING_WITH_LEN(WSREP_ALLOWLIST_TABLE)};
 
-#define create_cluster_table_str \
-  "CREATE TABLE IF NOT EXISTS " WSREP_SCHEMA "." WSREP_CLUSTER_TABLE \
-  "(" \
-  "cluster_uuid CHAR(36) PRIMARY KEY," \
-  "view_id BIGINT NOT NULL," \
-  "view_seqno BIGINT NOT NULL," \
-  "protocol_version INT NOT NULL," \
-  "capabilities INT NOT NULL" \
-  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1"
+const char* wsrep_sr_table_name_full= WSREP_SCHEMA "/" WSREP_STREAMING_TABLE;
 
-#define create_members_table_str \
-  "CREATE TABLE IF NOT EXISTS " WSREP_SCHEMA "." WSREP_MEMBERS_TABLE \
-  "(" \
-  "node_uuid CHAR(36) PRIMARY KEY," \
-  "cluster_uuid CHAR(36) NOT NULL," \
-  "node_name CHAR(32) NOT NULL," \
-  "node_incoming_address VARCHAR(256) NOT NULL" \
-  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1"
+static const std::string wsrep_schema_str= WSREP_SCHEMA;
+static const std::string sr_table_str= WSREP_STREAMING_TABLE;
+static const std::string cluster_table_str= WSREP_CLUSTER_TABLE;
+static const std::string members_table_str= WSREP_MEMBERS_TABLE;
+static const std::string allowlist_table_str= WSREP_ALLOWLIST_TABLE;
 
-#define create_frag_table_str \
-  "CREATE TABLE IF NOT EXISTS " WSREP_SCHEMA "." WSREP_STREAMING_TABLE \
-  "(" \
-  "node_uuid CHAR(36), " \
-  "trx_id BIGINT, " \
-  "seqno BIGINT, " \
-  "flags INT NOT NULL, " \
-  "frag LONGBLOB NOT NULL, " \
-  "PRIMARY KEY (node_uuid, trx_id, seqno)" \
-  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1"
+static const std::string create_cluster_table_str=
+  "CREATE TABLE IF NOT EXISTS " + wsrep_schema_str + "." + cluster_table_str +
+  "("
+  "cluster_uuid CHAR(36) PRIMARY KEY,"
+  "view_id BIGINT NOT NULL,"
+  "view_seqno BIGINT NOT NULL,"
+  "protocol_version INT NOT NULL,"
+  "capabilities INT NOT NULL"
+  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1";
 
-#define create_allowlist_table_str \
-  "CREATE TABLE IF NOT EXISTS " WSREP_SCHEMA "." WSREP_ALLOWLIST_TABLE \
-  "(" \
-  "ip CHAR(64) NOT NULL," \
-  "PRIMARY KEY (ip)" \
-  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1"
+static const std::string create_members_table_str=
+  "CREATE TABLE IF NOT EXISTS " + wsrep_schema_str + "." + members_table_str +
+  "("
+  "node_uuid CHAR(36) PRIMARY KEY,"
+  "cluster_uuid CHAR(36) NOT NULL,"
+  "node_name CHAR(32) NOT NULL,"
+  "node_incoming_address VARCHAR(256) NOT NULL"
+  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1";
 
-#define delete_from_cluster_table \
-  "DELETE FROM " WSREP_SCHEMA "." WSREP_CLUSTER_TABLE
+#ifdef WSREP_SCHEMA_MEMBERS_HISTORY
+static const std::string cluster_member_history_table_str= "wsrep_cluster_member_history";
+static const std::string create_members_history_table_str=
+  "CREATE TABLE IF NOT EXISTS " + wsrep_schema_str + "." + cluster_member_history_table_str +
+  "("
+  "node_uuid CHAR(36) PRIMARY KEY,"
+  "cluster_uuid CHAR(36) NOT NULL,"
+  "last_view_id BIGINT NOT NULL,"
+  "last_view_seqno BIGINT NOT NULL,"
+  "node_name CHAR(32) NOT NULL,"
+  "node_incoming_address VARCHAR(256) NOT NULL"
+  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1";
+#endif /* WSREP_SCHEMA_MEMBERS_HISTORY */
 
-#define delete_from_members_table \
-  "DELETE FROM " WSREP_SCHEMA "." WSREP_MEMBERS_TABLE
+static const std::string create_frag_table_str=
+  "CREATE TABLE IF NOT EXISTS " + wsrep_schema_str + "." + sr_table_str +
+  "("
+  "node_uuid CHAR(36), "
+  "trx_id BIGINT, "
+  "seqno BIGINT, "
+  "flags INT NOT NULL, "
+  "frag LONGBLOB NOT NULL, "
+  "xid VARCHAR(512) NOT NULL,"
+  "PRIMARY KEY (node_uuid, trx_id, seqno)"
+  ") ENGINE=InnoDB STATS_PERSISTENT=0 CHARSET=latin1";
+
+static const std::string create_allowlist_table_str=
+  "CREATE TABLE IF NOT EXISTS " + wsrep_schema_str + "." + allowlist_table_str +
+  "("
+  "ip CHAR(64) NOT NULL,"
+  "PRIMARY KEY (ip)"
+  ") ENGINE=InnoDB STATS_PERSISTENT=0";
+
+static const std::string alter_frag_table_add_xid_str=
+  "ALTER TABLE " + wsrep_schema_str + "." + sr_table_str +
+  " ADD COLUMN IF NOT EXISTS xid VARCHAR(512) NOT NULL";
+
+static const std::string delete_from_cluster_table=
+  "DELETE FROM " + wsrep_schema_str + "." + cluster_table_str;
+
+static const std::string delete_from_members_table=
+  "DELETE FROM " + wsrep_schema_str + "." + members_table_str;
 
 /* For rolling upgrade we need to use ALTER. We do not want
 persistent statistics to be collected from these tables. */
-#define alter_frag_table \
-  "ALTER TABLE " WSREP_SCHEMA "." WSREP_STREAMING_TABLE \
-  " STATS_PERSISTENT=0 CHARSET=latin1"
+static const std::string alter_cluster_table=
+  "ALTER TABLE " + wsrep_schema_str + "." + cluster_table_str +
+  " STATS_PERSISTENT=0 CHARSET=latin1";
 
-#define alter_cluster_table \
-  "ALTER TABLE " WSREP_SCHEMA "." WSREP_CLUSTER_TABLE \
-  " STATS_PERSISTENT=0 CHARSET=latin1"
+static const std::string alter_members_table=
+  "ALTER TABLE " + wsrep_schema_str + "." + members_table_str +
+  " STATS_PERSISTENT=0 CHARSET=latin1";
 
-#define alter_members_table \
-  "ALTER TABLE " WSREP_SCHEMA "." WSREP_MEMBERS_TABLE \
-  " STATS_PERSISTENT=0 CHARSET=latin1"
+#ifdef WSREP_SCHEMA_MEMBERS_HISTORY
+static const std::string alter_members_history_table=
+  "ALTER TABLE " + wsrep_schema_str + "." + members_history_table_str +
+  " STATS_PERSISTENT=0 CHARSET=latin1";
+#endif
 
-#define alter_allowlist_table \
-  "ALTER TABLE " WSREP_SCHEMA "." WSREP_ALLOWLIST_TABLE \
-  " STATS_PERSISTENT=0 CHARSET=latin1"
+static const std::string alter_frag_table=
+  "ALTER TABLE " + wsrep_schema_str + "." + sr_table_str +
+  " STATS_PERSISTENT=0 CHARSET=latin1";
 
 namespace Wsrep_schema_impl
 {
@@ -327,7 +357,7 @@ static int open_table(THD *thd, const LEX_CSTRING *schema_name,
 
 static int open_for_write(THD* thd, const char* table_name, TABLE_LIST* table_list)
 {
-  LEX_CSTRING schema_str= { STRING_WITH_LEN(WSREP_SCHEMA) };
+  LEX_CSTRING schema_str= { wsrep_schema_str.c_str(), wsrep_schema_str.length() };
   LEX_CSTRING table_str= { table_name, strlen(table_name) };
   if (Wsrep_schema_impl::open_table(thd, &schema_str, &table_str, TL_WRITE,
                                     table_list))
@@ -498,7 +528,7 @@ static int delete_row(TABLE* table) {
 static int open_for_read(THD *thd, const char *table_name,
                          TABLE_LIST *table_list)
 {
-  LEX_CSTRING schema_str= { STRING_WITH_LEN(WSREP_SCHEMA)};
+  LEX_CSTRING schema_str= { wsrep_schema_str.c_str(), wsrep_schema_str.length() };
   LEX_CSTRING table_str= { table_name, strlen(table_name) };
   if (Wsrep_schema_impl::open_table(thd, &schema_str, &table_str, TL_READ,
                                     table_list))
@@ -581,6 +611,13 @@ static int scan(TABLE* table, uint field, char* strbuf, uint strbuf_len)
   return 0;
 }
 
+static int scan(TABLE* table, uint field, String& str)
+{
+  assert(field < table->s->fields);
+  (void)table->field[field]->val_str(&str);
+  return 0;
+}
+
 /*
   Scan member
   TODO: filter members by cluster UUID
@@ -604,9 +641,13 @@ static int scan_member(TABLE* table,
   }
 
   try {
-    members.push_back(Wsrep_view::member(member_id,
-                                         member_name,
-                                         member_incoming));
+    members.push_back(
+        Wsrep_view::member(member_id, member_name, member_incoming));
+    std::sort(
+        members.begin(), members.end(),
+        [](const Wsrep_view::member &left, const Wsrep_view::member &right) {
+          return left.id() < right.id();
+        });
   }
   catch (...) {
     WSREP_ERROR("Caught exception while scanning members table");
@@ -731,15 +772,36 @@ int Wsrep_schema::init()
   }
   wsrep_init_thd_for_schema(thd);
 
-  if (Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(create_cluster_table_str)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(create_members_table_str)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(create_frag_table_str)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(create_allowlist_table_str)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(alter_frag_table)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(alter_cluster_table)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(alter_members_table)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(alter_allowlist_table)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN("SET GLOBAL innodb_log_checkpoint_now=1")))
+  if (Wsrep_schema_impl::execute_SQL(thd, create_cluster_table_str.c_str(),
+                                     create_cluster_table_str.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd, create_members_table_str.c_str(),
+                                     create_members_table_str.size()) ||
+#ifdef WSREP_SCHEMA_MEMBERS_HISTORY
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     create_members_history_table_str.c_str(),
+                                     create_members_history_table_str.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     alter_members_history_table.c_str(),
+                                     alter_members_history_table.size()) ||
+#endif /* WSREP_SCHEMA_MEMBERS_HISTORY */
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     create_frag_table_str.c_str(),
+                                     create_frag_table_str.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     alter_cluster_table.c_str(),
+                                     alter_cluster_table.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     alter_members_table.c_str(),
+                                     alter_members_table.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     alter_frag_table.c_str(),
+                                     alter_frag_table.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     create_allowlist_table_str.c_str(),
+                                     create_allowlist_table_str.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     alter_frag_table_add_xid_str.c_str(),
+                                     alter_frag_table_add_xid_str.size()))
   {
     ret= 1;
   }
@@ -750,6 +812,31 @@ int Wsrep_schema::init()
   }
 
   delete thd;
+  DBUG_RETURN(ret);
+}
+
+int Wsrep_schema::clear_on_bootstrap()
+{
+  DBUG_ENTER("Wsrep_schema::clear_on_bootstrap()");
+  THD *orig_thd= current_thd;
+  THD *thd= new THD(next_thread_id());
+  if (!thd)
+  {
+    WSREP_ERROR("Unable to get thd");
+    DBUG_RETURN(1);
+  }
+  wsrep_init_thd_for_schema(thd);
+
+  const std::string clear_fragments= std::string{"DELETE FROM "} +
+                                     WSREP_SCHEMA + "." +
+                                     WSREP_STREAMING_TABLE;
+  int ret= Wsrep_schema_impl::execute_SQL(thd, clear_fragments.c_str(),
+                                          clear_fragments.length());
+
+  delete thd;
+  if (orig_thd) {
+    orig_thd->store_globals();
+  }
   DBUG_RETURN(ret);
 }
 
@@ -786,8 +873,12 @@ int Wsrep_schema::store_view(THD* thd, const Wsrep_view& view)
   /*
     Clean up cluster table and members table.
   */
-  if (Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(delete_from_cluster_table)) ||
-      Wsrep_schema_impl::execute_SQL(thd, STRING_WITH_LEN(delete_from_members_table))) {
+  if (Wsrep_schema_impl::execute_SQL(thd,
+                                     delete_from_cluster_table.c_str(),
+                                     delete_from_cluster_table.size()) ||
+      Wsrep_schema_impl::execute_SQL(thd,
+                                     delete_from_members_table.c_str(),
+                                     delete_from_members_table.size())) {
     goto out;
   }
 
@@ -795,7 +886,7 @@ int Wsrep_schema::store_view(THD* thd, const Wsrep_view& view)
     Store cluster view info
   */
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_CLUSTER_TABLE, &cluster_table_l))
+  if (Wsrep_schema_impl::open_for_write(thd, cluster_table_str.c_str(), &cluster_table_l))
   {
     goto out;
   }
@@ -820,7 +911,8 @@ int Wsrep_schema::store_view(THD* thd, const Wsrep_view& view)
     Store info about current members
   */
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_MEMBERS_TABLE, &members_table_l))
+  if (Wsrep_schema_impl::open_for_write(thd, members_table_str.c_str(),
+                                        &members_table_l))
   {
     WSREP_ERROR("failed to open wsrep.members table");
     goto out;
@@ -932,7 +1024,7 @@ Wsrep_view Wsrep_schema::restore_view(THD* thd, const Wsrep_id& own_id) const {
     Read cluster info from cluster table
    */
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_read(thd, WSREP_CLUSTER_TABLE, &cluster_table_l)) {
+  if (Wsrep_schema_impl::open_for_read(thd, cluster_table_str.c_str(), &cluster_table_l)) {
     goto out;
   }
   cluster_table = cluster_table_l.table;
@@ -961,7 +1053,8 @@ Wsrep_view Wsrep_schema::restore_view(THD* thd, const Wsrep_id& own_id) const {
     Read members from members table
   */
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_read(thd, WSREP_MEMBERS_TABLE, &members_table_l))
+  if (Wsrep_schema_impl::open_for_read(thd, members_table_str.c_str(),
+                                       &members_table_l))
   {
     goto out;
   }
@@ -1053,7 +1146,8 @@ int Wsrep_schema::append_fragment(THD* thd,
                                   wsrep::transaction_id transaction_id,
                                   wsrep::seqno seqno,
                                   int flags,
-                                  const wsrep::const_buffer& data)
+                                  const wsrep::const_buffer& data,
+                                  const wsrep::xid& xid)
 {
   DBUG_ENTER("Wsrep_schema::append_fragment");
   std::ostringstream os;
@@ -1074,7 +1168,7 @@ int Wsrep_schema::append_fragment(THD* thd,
   Wsrep_schema_impl::init_stmt(thd);
 
   TABLE_LIST frag_table_l;
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_STREAMING_TABLE, &frag_table_l))
+  if (Wsrep_schema_impl::open_for_write(thd, sr_table_str.c_str(), &frag_table_l))
   {
     trans_rollback_stmt(thd);
     thd->lex->restore_backup_query_tables_list(&query_tables_list_backup);
@@ -1082,11 +1176,15 @@ int Wsrep_schema::append_fragment(THD* thd,
   }
 
   TABLE* frag_table= frag_table_l.table;
+  Wsrep_xid wsrep_xid(static_cast<const Wsrep_xid&>(xid));
+  char* xid_str= wsrep_xid.serialize();
+
   Wsrep_schema_impl::store(frag_table, 0, server_id);
   Wsrep_schema_impl::store(frag_table, 1, transaction_id.get());
   Wsrep_schema_impl::store(frag_table, 2, seqno.get());
   Wsrep_schema_impl::store(frag_table, 3, flags);
   Wsrep_schema_impl::store(frag_table, 4, data.data(), data.size());
+  Wsrep_schema_impl::store(frag_table, 5, xid_str, strlen(xid_str));
 
   if (Wsrep_schema_impl::insert(frag_table)) {
     trans_rollback_stmt(thd);
@@ -1128,7 +1226,7 @@ int Wsrep_schema::update_fragment_meta(THD* thd,
   TABLE_LIST frag_table_l;
 
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_STREAMING_TABLE, &frag_table_l))
+  if (Wsrep_schema_impl::open_for_write(thd, sr_table_str.c_str(), &frag_table_l))
   {
     thd->lex->restore_backup_query_tables_list(&query_tables_list_backup);
     DBUG_RETURN(1);
@@ -1258,7 +1356,7 @@ int Wsrep_schema::remove_fragments(THD* thd,
 
   TABLE* frag_table= 0;
   TABLE_LIST frag_table_l;
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_STREAMING_TABLE, &frag_table_l))
+  if (Wsrep_schema_impl::open_for_write(thd, sr_table_str.c_str(), &frag_table_l))
   {
     ret= 1;
   }
@@ -1311,7 +1409,8 @@ static int replay_transaction(THD* thd,
                               THD* orig_thd,
                               Relay_log_info* rli,
                               const wsrep::ws_meta& ws_meta,
-                              const std::vector<wsrep::seqno>& fragments)
+                              const std::vector<wsrep::seqno>& fragments,
+                              bool remove_after_replay)
 {
   Wsrep_schema_impl::thd_context_switch thd_context_switch(orig_thd, thd);
 
@@ -1326,7 +1425,7 @@ static int replay_transaction(THD* thd,
        i != fragments.end(); ++i)
   {
     Wsrep_schema_impl::init_stmt(thd);
-    if ((error= Wsrep_schema_impl::open_for_read(thd, WSREP_STREAMING_TABLE, &frag_table_l)))
+    if ((error= Wsrep_schema_impl::open_for_read(thd, sr_table_str.c_str(), &frag_table_l)))
     {
       WSREP_WARN("Could not open SR table for read: %d", error);
       Wsrep_schema_impl::finish_stmt(thd);
@@ -1344,6 +1443,14 @@ static int replay_transaction(THD* thd,
                                                       key_map);
     if (error)
     {
+      if (error == HA_ERR_END_OF_FILE || error == HA_ERR_KEY_NOT_FOUND)
+      {
+        WSREP_WARN("Record not found in %s.%s: %d",
+                   frag_table->s->db.str,
+                   frag_table->s->table_name.str,
+                   error);
+      }
+
       WSREP_WARN("Failed to init streaming log table for index scan: %d",
                  error);
       Wsrep_schema_impl::end_index_scan(frag_table);
@@ -1363,9 +1470,7 @@ static int replay_transaction(THD* thd,
     {
       Wsrep_schema_impl::thd_context_switch thd_context_switch(thd, orig_thd);
 
-      wsrep::mutable_buffer unused;
-      ret= wsrep_apply_events(orig_thd, rli, {buf.c_ptr_quick(), buf.length()},
-			      unused, false);
+      ret= wsrep_apply_events(orig_thd, rli, buf.ptr(), buf.length());
       if (ret)
       {
         WSREP_WARN("Wsrep_schema::replay_transaction: failed to apply fragments");
@@ -1376,42 +1481,46 @@ static int replay_transaction(THD* thd,
     Wsrep_schema_impl::end_index_scan(frag_table);
     Wsrep_schema_impl::finish_stmt(thd);
 
-    Wsrep_schema_impl::init_stmt(thd);
-
-    if ((error= Wsrep_schema_impl::open_for_write(thd,
-                                                  WSREP_STREAMING_TABLE,
-                                                  &frag_table_l)))
+    if (remove_after_replay)
     {
-      WSREP_WARN("Could not open SR table for write: %d", error);
+      Wsrep_schema_impl::init_stmt(thd);
+
+      if ((error= Wsrep_schema_impl::open_for_write(thd,
+                                                    sr_table_str.c_str(),
+                                                    &frag_table_l)))
+      {
+        WSREP_WARN("Could not open SR table for write: %d", error);
+        Wsrep_schema_impl::finish_stmt(thd);
+        ret= 1;
+        break;
+      }
+
+      frag_table= frag_table_l.table;
+
+      error= Wsrep_schema_impl::init_for_index_scan(frag_table,
+                                                    key,
+                                                    key_map);
+      if (error)
+      {
+        WSREP_WARN("Failed to init streaming log table for index scan: %d",
+                   error);
+        Wsrep_schema_impl::end_index_scan(frag_table);
+        ret= 1;
+        break;
+      }
+
+      error= Wsrep_schema_impl::delete_row(frag_table);
+
+      if (error)
+      {
+        WSREP_WARN("Could not delete row from streaming log table: %d", error);
+        Wsrep_schema_impl::end_index_scan(frag_table);
+        ret= 1;
+        break;
+      }
+      Wsrep_schema_impl::end_index_scan(frag_table);
       Wsrep_schema_impl::finish_stmt(thd);
-      ret= 1;
-      break;
     }
-    frag_table= frag_table_l.table;
-
-    error= Wsrep_schema_impl::init_for_index_scan(frag_table,
-                                                  key,
-                                                  key_map);
-    if (error)
-    {
-      WSREP_WARN("Failed to init streaming log table for index scan: %d",
-                 error);
-      Wsrep_schema_impl::end_index_scan(frag_table);
-      ret= 1;
-      break;
-    }
-
-    error= Wsrep_schema_impl::delete_row(frag_table);
-
-    if (error)
-    {
-      WSREP_WARN("Could not delete row from streaming log table: %d", error);
-      Wsrep_schema_impl::end_index_scan(frag_table);
-      ret= 1;
-      break;
-    }
-    Wsrep_schema_impl::end_index_scan(frag_table);
-    Wsrep_schema_impl::finish_stmt(thd);
     my_free(key);
     key= NULL;
   }
@@ -1425,7 +1534,8 @@ static int replay_transaction(THD* thd,
 int Wsrep_schema::replay_transaction(THD* orig_thd,
                                      Relay_log_info* rli,
                                      const wsrep::ws_meta& ws_meta,
-                                     const std::vector<wsrep::seqno>& fragments)
+                                     const std::vector<wsrep::seqno>& fragments,
+                                     bool remove_after_replay)
 {
   DBUG_ENTER("Wsrep_schema::replay_transaction");
   DBUG_ASSERT(!fragments.empty());
@@ -1446,7 +1556,8 @@ int Wsrep_schema::replay_transaction(THD* orig_thd,
     Backup and restore the query table list changes.
   */
   orig_thd->lex->reset_n_backup_query_tables_list(&query_tables_list_backup);
-  int ret= ::replay_transaction(thd, orig_thd, rli, ws_meta, fragments);
+  int ret= ::replay_transaction(thd, orig_thd, rli, ws_meta, fragments,
+                                remove_after_replay);
   orig_thd->lex->restore_backup_query_tables_list(&query_tables_list_backup);
 
   delete thd;
@@ -1470,7 +1581,7 @@ static int recover_sr_transactions(THD* storage_thd, THD* orig_thd)
 
   Wsrep_schema_impl::init_stmt(storage_thd);
   storage_thd->wsrep_skip_locking= FALSE;
-  if (Wsrep_schema_impl::open_for_read(storage_thd, WSREP_CLUSTER_TABLE,
+  if (Wsrep_schema_impl::open_for_read(storage_thd, cluster_table_str.c_str(),
                                        &cluster_table_l))
   {
     Wsrep_schema_impl::finish_stmt(storage_thd);
@@ -1516,7 +1627,7 @@ static int recover_sr_transactions(THD* storage_thd, THD* orig_thd)
     Open the table for reading and writing so that fragments without
     valid seqno can be deleted.
   */
-  if (Wsrep_schema_impl::open_for_write(storage_thd, WSREP_STREAMING_TABLE,
+  if (Wsrep_schema_impl::open_for_write(storage_thd, sr_table_str.c_str(),
                                         &frag_table_l))
   {
     WSREP_ERROR("Failed to open SR table for write");
@@ -1556,10 +1667,13 @@ static int recover_sr_transactions(THD* storage_thd, THD* orig_thd)
       wsrep::gtid gtid(cluster_id, seqno);
       int flags;
       Wsrep_schema_impl::scan(frag_table, 3, flags);
-      String data_str;
 
-      (void)frag_table->field[4]->val_str(&data_str);
-      wsrep::const_buffer data(data_str.ptr(), data_str.length());
+      String data_str;
+      Wsrep_schema_impl::scan(frag_table, 4, data_str);
+      wsrep::const_buffer data(data_str.c_ptr_quick(), data_str.length());
+      String frag_xid;
+      Wsrep_schema_impl::scan(frag_table, 5, frag_xid);
+
       wsrep::ws_meta ws_meta(gtid,
                              wsrep::stid(server_id,
                                          transaction_id,
@@ -1572,12 +1686,25 @@ static int recover_sr_transactions(THD* storage_thd, THD* orig_thd)
                                                          transaction_id)))
       {
         DBUG_ASSERT(wsrep::starts_transaction(flags));
-        applier = wsrep_create_streaming_applier(storage_thd, "recovery");
-        server_state.start_streaming_applier(server_id, transaction_id,
+        XID xid;
+        xid.null();
+        const std::string xid_match(frag_xid.c_ptr(), frag_xid.length());
+        if (frag_xid.length())
+        {
+          wsrep_find_prepared_xid(orig_thd,
+                                  frag_xid.c_ptr(),
+                                  frag_xid.length(),
+                                  &xid);
+        }
+        applier= wsrep_create_streaming_applier(storage_thd, "recovery", &xid);
+
+        server_state.start_streaming_applier(server_id,
+                                             transaction_id,
                                              applier);
         applier->start_transaction(wsrep::ws_handle(transaction_id, 0),
                                    ws_meta);
       }
+
       applier->store_globals();
       wsrep::mutable_buffer unused;
       if ((ret= applier->apply_write_set(ws_meta, data, unused)) != 0)
@@ -1704,7 +1831,7 @@ void Wsrep_schema::clear_allowlist()
 
   Wsrep_schema_impl::init_stmt(thd);
 
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_ALLOWLIST_TABLE,
+  if (Wsrep_schema_impl::open_for_write(thd, allowlist_table_str.c_str(),
                                         &allowlist_table_l) ||
       (allowlist_table= allowlist_table_l.table,
        Wsrep_schema_impl::init_for_scan(allowlist_table)))
@@ -1750,7 +1877,7 @@ void Wsrep_schema::store_allowlist(std::vector<std::string>& ip_allowlist)
   int error;
 
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_write(thd, WSREP_ALLOWLIST_TABLE,
+  if (Wsrep_schema_impl::open_for_write(thd, allowlist_table_str.c_str(),
                                         &allowlist_table_l))
   {
     WSREP_ERROR("Failed to open mysql.wsrep_allowlist table");
@@ -1810,7 +1937,7 @@ static void *allowlist_check_thread(void *param)
    * Read allowlist table
    */
   Wsrep_schema_impl::init_stmt(thd);
-  if (Wsrep_schema_impl::open_for_read(thd, WSREP_ALLOWLIST_TABLE,
+  if (Wsrep_schema_impl::open_for_read(thd, allowlist_table_str.c_str(),
                                        &allowlist_table_l) ||
       (allowlist_table= allowlist_table_l.table,
        Wsrep_schema_impl::init_for_scan(allowlist_table)))

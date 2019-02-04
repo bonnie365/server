@@ -652,7 +652,7 @@ int wsrep_append_table_keys(THD* thd,
                             TABLE_LIST* table_list,
                             Wsrep_service_key_type key_type);
 
-extern void
+extern bool
 wsrep_handle_mdl_conflict(MDL_context *requestor_ctx,
                           const MDL_ticket *ticket,
                           const MDL_key *key);
@@ -672,12 +672,25 @@ class Wsrep_thd_args
    :
   fun_ (fun),
   thread_type_ (thread_type),
-  thread_id_ (thread_id)
+  thread_id_ (thread_id),
+  arg_ (NULL)
+  { }
+
+  Wsrep_thd_args(wsrep_thd_processor_fun fun,
+                 wsrep_thread_type thread_type,
+                 pthread_t thread_id,
+                 void* arg)
+   :
+  fun_(fun),
+  thread_type_ (thread_type),
+  thread_id_ (thread_id),
+  arg_ (arg)
   { }
 
   wsrep_thd_processor_fun fun() { return fun_; }
   pthread_t* thread_id() {return &thread_id_; }
   enum wsrep_thread_type thread_type() {return thread_type_;}
+  void* arg() { return arg_; }
 
  private:
 
@@ -687,6 +700,7 @@ class Wsrep_thd_args
   wsrep_thd_processor_fun fun_;
   enum wsrep_thread_type  thread_type_;
   pthread_t thread_id_;
+  void* arg_;
 };
 
 void* start_wsrep_THD(void*);
