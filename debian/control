@@ -1111,33 +1111,6 @@ Description: RocksDB storage engine for MariaDB server
  at maximising storage efficiency while maintaining InnoDB-like performance.
  This package contains the RocksDB plugin for MariaDB server.
 
-Package: mariadb-plugin-oqgraph
-Architecture: any
-Depends:
- mariadb-server (= ${server:Version}),
- ${misc:Depends},
- ${shlibs:Depends},
-Breaks:
- mariadb-oqgraph-engine-10.0,
- mariadb-oqgraph-engine-10.1,
- mariadb-oqgraph-engine-10.2,
- mariadb-oqgraph-engine-10.3,
- mariadb-oqgraph-engine-10.4,
- mariadb-server-10.0,
- mariadb-server-10.1,
-Replaces:
- mariadb-oqgraph-engine-10.0,
- mariadb-oqgraph-engine-10.1,
- mariadb-oqgraph-engine-10.2,
- mariadb-oqgraph-engine-10.3,
- mariadb-oqgraph-engine-10.4,
- mariadb-server-10.0,
- mariadb-server-10.1,
-Description: OQGraph storage engine for MariaDB server
- The OQGraph engine is a computation engine plugin for handling hierarchies
- (trees) and graphs (friend-of-a-friend, etc) cleanly through standard SQL.
- This package contains the OQGraph plugin for MariaDB server.
-
 Package: mariadb-plugin-mroonga
 Architecture: any-alpha any-amd64 any-arm any-arm64 any-i386 any-ia64 any-mips64el any-mips64r6el any-mipsel any-mipsr6el any-nios2 any-powerpcel any-ppc64el any-sh3 any-sh4 any-tilegx
 Depends:
