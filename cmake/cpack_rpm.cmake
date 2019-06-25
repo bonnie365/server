@@ -273,7 +273,7 @@ SETA(CPACK_RPM_server_PACKAGE_REQUIRES
 IF(WITH_WSREP)
   SETA(CPACK_RPM_server-galera_PACKAGE_REQUIRES
     "MariaDB-server >= ${SERVER_VERSION}"
-    "galera-4" "rsync" "grep" "gawk" "iproute"
+    "galera-enterprise-4" "rsync" "grep" "gawk" "iproute"
     "coreutils" "findutils" "tar")
   SETA(CPACK_RPM_server-galera_PACKAGE_RECOMMENDS "lsof" "socat" "pv" "stunnel")
   SETA(CPACK_RPM_server-galera_PACKAGE_CONFLICTS
