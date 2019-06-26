@@ -139,6 +139,7 @@ SELECT * FROM information_schema.check_constraints;
 CONSTRAINT_CATALOG	CONSTRAINT_SCHEMA	TABLE_NAME	CONSTRAINT_NAME	LEVEL	CHECK_CLAUSE
 def	db	t1	CONSTRAINT_1	Table	`b` > 0
 def	mysql	global_priv	Priv	Column	json_valid(`Priv`)
+def	mysql	server_audit_filters	rule	Column	json_valid(`rule`)
 def	mysql	servers	Options	Column	json_valid(`Options`)
 connect con1,localhost, foo,, db;
 SELECT a FROM t1;
@@ -176,6 +177,7 @@ select * from information_schema.table_constraints where CONSTRAINT_TYPE='CHECK'
 CONSTRAINT_CATALOG	CONSTRAINT_SCHEMA	CONSTRAINT_NAME	TABLE_SCHEMA	TABLE_NAME	CONSTRAINT_TYPE
 def	mysql	Options	mysql	servers	CHECK
 def	mysql	Priv	mysql	global_priv	CHECK
+def	mysql	rule	mysql	server_audit_filters	CHECK
 def	test	CONSTRAINT_1	test	t	CHECK
 def	test	t1	test	t	CHECK
 def	test	t2	test	t	CHECK
@@ -184,6 +186,7 @@ def	test	tc_1	test	t	CHECK
 select * from information_schema.check_constraints;
 CONSTRAINT_CATALOG	CONSTRAINT_SCHEMA	TABLE_NAME	CONSTRAINT_NAME	LEVEL	CHECK_CLAUSE
 def	mysql	global_priv	Priv	Column	json_valid(`Priv`)
+def	mysql	server_audit_filters	rule	Column	json_valid(`rule`)
 def	mysql	servers	Options	Column	json_valid(`Options`)
 def	test	t	CONSTRAINT_1	Table	`t0` > 0
 def	test	t	t1	Column	`t1` < 0

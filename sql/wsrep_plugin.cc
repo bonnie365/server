@@ -26,6 +26,7 @@
 
 #include "wsrep_on.h" // WSREP_ON
 #include "wsrep_mysqld.h"
+#include "wsrep_encryption.h"
 #include "wsrep/provider_options.hpp"
 #include "wsrep_server_state.h"
 #include "wsrep_var.h" // wsrep_refresh_provider_options()
