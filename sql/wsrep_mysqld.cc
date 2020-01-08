@@ -493,18 +493,18 @@ void wsrep_recover_sr_from_storage(THD *orig_thd)
     if (!wsrep_schema)
     {
       WSREP_ERROR("Wsrep schema not initialized when trying to recover "
-                  "streaming transactions: wsrep_on %d", WSREP_ON);
+                  "streaming transactions: wsrep_on %ld", WSREP_ON);
       trans_commit(orig_thd);
     }
     if (wsrep_schema->recover_sr_transactions(orig_thd))
     {
-      WSREP_ERROR("Failed to recover SR transactions from schema: wsrep_on : %d", WSREP_ON);
+      WSREP_ERROR("Failed to recover SR transactions from schema: wsrep_on : %ld", WSREP_ON);
       trans_commit(orig_thd);
     }
     break;
   default:
     /* */
-    WSREP_ERROR("Unsupported wsrep SR store type: %lu wsrep_on: %d",
+    WSREP_ERROR("Unsupported wsrep SR store type: %lu wsrep_on: %ld",
                 wsrep_SR_store_type, WSREP_ON);
     trans_commit(orig_thd);
     break;
@@ -855,7 +855,7 @@ void wsrep_init_globals()
   else
   {
     if (wsrep_gtid_mode && wsrep_gtid_server.server_id != global_system_variables.server_id)
-      WSREP_INFO("Ignoring server id %ld for non bootstrap node, using %ld.",
+      WSREP_INFO("Ignoring server id %ld for non bootstrap node, using %u.",
                  global_system_variables.server_id, wsrep_gtid_server.server_id);
   }
   wsrep_init_schema();
@@ -1394,7 +1394,7 @@ static bool wsrep_protect_against_warning_flood(
         ulonglong save_count= wsrep_total_warnings_count;
         /* Print a suppression note and remove the suppression */
         wsrep_reset_warnings(now);
-        WSREP_INFO("Suppressed %lu unsafe warnings during "
+        WSREP_INFO("Suppressed %llu unsafe warnings during "
                               "the last %d seconds",
                               save_count, (int) diff_time);
       }
@@ -4359,7 +4359,7 @@ void wsrep_commit_empty(THD* thd, bool all)
     */
     if(!(empty || create || aborted || ddl_replay))
     {
-      WSREP_DEBUG("wsrep_commit_empty: thread: %llu client_state: %s client_mode:"
+      WSREP_DEBUG("wsrep_commit_empty: thread: %lu client_state: %s client_mode:"
                   " %s trans_state: %s error: %s empty: %d create: %d aborted:"
 		  " %d ddl_replay: %d sql: %s",
                   thd_get_thread_id(thd),

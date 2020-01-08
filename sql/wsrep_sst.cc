@@ -712,7 +712,7 @@ static void* sst_joiner_thread (void* a)
     else
     {
       err= proc.error();
-      WSREP_ERROR("Failed to execute (%M): %s",
+      WSREP_ERROR("Failed to execute (%iE): %s",
                   err, arg->cmd);
     }
 

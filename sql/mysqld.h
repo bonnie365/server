@@ -315,6 +315,10 @@ extern my_bool disconnect_on_expired_password;
 #ifndef DBUG_OFF
 extern bool is_in_ddl_recovery;
 #endif
+#ifdef WITH_BLACKBOX
+extern ulong wsrep_black_box_size;
+extern char *wsrep_black_box_name;
+#endif /* WITH_BLACKBOX */
 
 enum secure_timestamp { SECTIME_NO, SECTIME_SUPER, SECTIME_REPL, SECTIME_YES };
 bool is_set_timestamp_forbidden(THD *thd);

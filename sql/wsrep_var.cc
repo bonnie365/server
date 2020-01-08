@@ -1137,7 +1137,7 @@ void wsrep_free_status_vars()
 bool wsrep_gtid_domain_id_update(sys_var* self, THD *thd, enum_var_type)
 {
   WSREP_DEBUG("wsrep_gtid_domain_id_update: %llu",
-              wsrep_gtid_domain_id);
+              (ulonglong)wsrep_gtid_domain_id);
   wsrep_gtid_server.domain_id= wsrep_gtid_domain_id;
   return false;
 }

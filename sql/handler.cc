@@ -2431,14 +2431,11 @@ int ha_rollback_trans(THD *thd, bool all)
         my_error(ER_ERROR_DURING_ROLLBACK, MYF(0), err);
         error=1;
 #ifdef WITH_WSREP
-        if (WSREP(thd))
-        {
           WSREP_WARN("handlerton rollback failed, thd %lld %lld "
                      "conf %d wsrep_err %s SQL %s",
                      thd->thread_id, thd->query_id, thd->wsrep_trx().state(),
                      wsrep::to_c_string(thd->wsrep_cs().current_error()),
                      wsrep_thd_query(thd));
-        }
 #endif /* WITH_WSREP */
       }
       DEBUG_SYNC(thd, "rollback_handlerton_after");
@@ -2456,8 +2453,8 @@ int ha_rollback_trans(THD *thd, bool all)
 #ifdef WITH_WSREP
   if (WSREP(thd) && thd->is_error())
   {
-    WSREP_DEBUG("ha_rollback_trans(%lld, %s) rolled back: msg %s is_real %d wsrep_err %s",
-                thd->thread_id, all ? "TRUE" : "FALSE",
+    WSREP_DEBUG("ha_rollback_trans(%lld) rolled back: msg %s is_real %d wsrep_err %s",
+                thd->thread_id,
                 thd->get_stmt_da()->message(), is_real_trans,
                 wsrep::to_c_string(thd->wsrep_cs().current_error()));
   }
