@@ -973,6 +973,7 @@ extern char server_uid[SERVER_UID_SIZE+1];
 
 extern uint volatile global_disable_checkpoint;
 extern my_bool opt_help;
+extern my_bool opt_shutdown_wait_for_slaves;
 
 extern int mysqld_main(int argc, char **argv);
 
