@@ -16,3 +16,5 @@ rpl_row_index_choice      : MDEV-11666
 rpl_auto_increment_update_failure  : disabled for now
 rpl_current_user          : waits for MDEV-22374 fix
 rpl_parallel_multi_domain_xa : (2026-07-24) MDEV-34104: waits for MDEV-32020
+rpl_skip_replication             : MDEV-13258
+rpl_extra_col_master_myisam      : MDEV-14203
