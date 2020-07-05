@@ -93,6 +93,14 @@ extern std::atomic <bool > wsrep_thread_create_failed;
 extern ulonglong   wsrep_mode;
 extern uint        wsrep_applier_retry_count;
 
+enum enum_wsrep_ssl_mode
+{
+  WSREP_SSL_MODE_PROVIDER,
+  WSREP_SSL_MODE_SERVER,
+  WSREP_SSL_MODE_SERVER_X509
+};
+extern ulong wsrep_ssl_mode;
+
 enum enum_wsrep_reject_types {
   WSREP_REJECT_NONE,    /* nothing rejected */
   WSREP_REJECT_ALL,     /* reject all queries, with UNKNOWN_COMMAND error */
