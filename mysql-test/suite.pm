@@ -52,6 +52,8 @@ sub skip_combinations {
   $skip{'include/not_mac.inc'} = 'Requires not macOS' if IS_MAC;
   $skip{'include/not_ssl.inc'} = 'Skipped if --ssl' if $::opt_ssl;
 
+  $skip{'include/linux.inc'} = "Requires Linux" unless $^O eq  "linux";
+
   $skip{'main/plugin_loaderr.test'} = 'needs compiled-in innodb'
             unless $::mysqld_variables{'innodb'} eq "ON";
 
