@@ -3487,6 +3487,8 @@ static void mysql_stmt_execute_common(THD *thd,
   {
     char llbuf[22];
     size_t length;
+    my_error(ER_UNKNOWN_STMT_HANDLER, MYF(0), static_cast<int>(sizeof(llbuf)),
+             llstr(stmt_id, llbuf), "mysqld_stmt_execute");
     /*
       Did not find the statement with the provided stmt_id.
       Set thd->query_string with the stmt_id so the
@@ -3495,8 +3497,6 @@ static void mysql_stmt_execute_common(THD *thd,
     length= (size_t) (longlong10_to_str(stmt_id, llbuf, 10) - llbuf);
     if (alloc_query(thd, llbuf, length + 1))
       thd->set_query(0, 0);
-    my_error(ER_UNKNOWN_STMT_HANDLER, MYF(0), (int) length, llbuf,
-             "mysqld_stmt_execute");
     DBUG_VOID_RETURN;
   }
 
