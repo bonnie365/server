@@ -27,6 +27,14 @@ INCLUDE_DIRECTORIES(${CMAKE_SOURCE_DIR}/include
                     ${PCRE_INCLUDE_DIRS}
                     ${SSL_INCLUDE_DIRS})
 
+IF(WITH_WSREP)
+  if(EXISTS ${CMAKE_SOURCE_DIR}/wsrep-lib/include/ps_service.h)
+    INCLUDE_DIRECTORIES(${CMAKE_SOURCE_DIR}/wsrep-lib/include
+                        ${CMAKE_SOURCE_DIR}/wsrep-lib/wsrep-API/v26)
+    ADD_DEFINITIONS(-DWITH_WSREP_PS)
+  ENDIF()
+ENDIF()
+
 ADD_DEFINITIONS(-DMYSQL_SERVER)
 IF (SSL_DEFINES)
   ADD_DEFINITIONS(${SSL_DEFINES})
@@ -278,6 +286,16 @@ table_replication_applier_status_by_worker.cc
 #table_replication_group_member_stats.cc
 )
 
+IF(WITH_WSREP)
+if(EXISTS ${CMAKE_SOURCE_DIR}/wsrep-lib/include/ps_service.h)
+SET(PERFSCHEMA_WSREP_SOURCES
+table_galera_group_members.h
+table_galera_group_member_stats.h
+table_galera_group_members.cc
+table_galera_group_member_stats.cc)
+ENDIF()
+ENDIF()
+
 # Check for pthread_threadid_np()
 CHECK_C_SOURCE_COMPILES("
 #include <pthread.h>
@@ -339,7 +357,8 @@ FAIL_REGEX "warning: incompatible pointer to integer conversion"
 
 CONFIGURE_FILE(pfs_config.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/pfs_config.h)
 
-MYSQL_ADD_PLUGIN(perfschema ${PERFSCHEMA_SOURCES} STORAGE_ENGINE DEFAULT
+MYSQL_ADD_PLUGIN(perfschema ${PERFSCHEMA_SOURCES}
+  ${PERFSCHEMA_WSREP_SOURCES} STORAGE_ENGINE DEFAULT
   STATIC_ONLY RECOMPILE_FOR_EMBEDDED DEPENDS GenServerSource)
 IF (TARGET perfschema)
   IF(WITH_UNIT_TESTS)
