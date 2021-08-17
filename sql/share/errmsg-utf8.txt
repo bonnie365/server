@@ -12390,5 +12390,12 @@ ER_UNSUPPORTED_DATA_TYPE_ATTRIBUTE
         eng "Data type '%-.64s' doesn't support %s attribute."
 ER_CANT_CREATE_TMP_ALTER_TABLE
         eng "Can't create temporary table for ALTER TABLE %sQ.%sQ (errno: %iE)"
+
+# reserved
+skip-to-error-number 5000
+
+# MariaDB ES extra error numbers start here
+skip-to-error-number 6000
+
 ER_BLACKBOX_ERROR
 	eng "%s Black Box failed: %s"
