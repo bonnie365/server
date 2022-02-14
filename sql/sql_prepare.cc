@@ -4347,7 +4347,6 @@ bool Prepared_statement::prepare(const char *packet, uint packet_len)
   if (! (lex= new (mem_root) st_lex_local))
     DBUG_RETURN(TRUE);
   lex->stmt_lex= lex;
-
   if (set_db(&thd->db))
     DBUG_RETURN(TRUE);
 
