@@ -2176,7 +2176,7 @@ void ha_maria::start_bulk_insert(ha_rows rows, uint flags)
   DBUG_PRINT("info", ("start_bulk_insert: rows %lu", (ulong) rows));
 
   /* don't enable row cache if too few rows */
-  if ((!rows || rows > MARIA_MIN_ROWS_TO_USE_WRITE_CACHE) && !has_long_unique())
+  if (!rows || rows > MARIA_MIN_ROWS_TO_USE_WRITE_CACHE)
   {
     ulonglong size= thd->variables.read_buff_size, tmp;
     if (rows)
@@ -2762,8 +2762,6 @@ int ha_maria::extra(enum ha_extra_function operation)
   if (operation == HA_EXTRA_MMAP && !opt_maria_use_mmap)
     return 0;
 #endif
-  if (operation == HA_EXTRA_WRITE_CACHE && has_long_unique())
-    return 0;
 
   /*
     We have to set file->trn here because in some cases we call
