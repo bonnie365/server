@@ -261,9 +261,9 @@ extern "C" int thd_double_innodb_cardinality(MYSQL_THD thd);
 extern void mariadb_error_read_only();
 
 extern "C" unsigned long thd_query_start_sec_part(MYSQL_THD thd);
-extern "C" bool make_date_time(THD *thd, const String* format,
-                               const MYSQL_TIME *l_time, timestamp_type type,
-                               const MY_LOCALE *locale, String *str);
+extern "C" bool make_date_time(const String* format, const MYSQL_TIME *l_time,
+                               timestamp_type type, const MY_LOCALE *locale,
+                               const Time_zone *time_zone, String *str);
 extern "C" void get_time_info(THD *thd, const char *format, size_t len,
                               const MYSQL_TIME *l_time,
                               uint type, LEX_STRING *res,
