@@ -2380,9 +2380,13 @@ int wsrep_to_buf_helper(
     */
     if (seqno)
     {
-      Gtid_log_event gtid_event(thd, seqno, domain_id, true,
-                                Log_event::EVENT_NO_CACHE,
-                                LOG_EVENT_SUPPRESS_USE_F, true, 0,
+      rpl_group_info* rgi = thd->slave_thread ? thd->rgi_slave : thd->wsrep_rgi;
+      const bool standalone =
+        rgi->gtid_ev_flags2 & Gtid_log_event::FL_STANDALONE;
+      const bool is_transactional =
+        rgi->gtid_ev_flags2 & Gtid_log_event::FL_TRANSACTIONAL;
+      Gtid_log_event gtid_event(thd, seqno, domain_id, standalone,
+                                LOG_EVENT_SUPPRESS_USE_F, is_transactional, 0,
                                 false, false);
       gtid_event.server_id= server_id;
       if (!gtid_event.is_valid()) ret= 0;

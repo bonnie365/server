@@ -7759,6 +7759,7 @@ THD::binlog_start_trans_and_stmt()
                                   LOG_EVENT_SUPPRESS_USE_F, true, 0,
                                   false, false);
         gtid_event.server_id= server_id;
+
         writer.write(&gtid_event);
         wsrep_write_cache_buf(&tmp_io_cache, &buf, &len);
         if (len > 0) this->wsrep_cs().append_data(wsrep::const_buffer(buf, len));
