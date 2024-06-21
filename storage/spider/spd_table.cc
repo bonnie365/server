@@ -3798,12 +3798,8 @@ int spider_parse_connect_info(
       }
 #ifdef HAVE_SPIDER_UNIXODBC
       if (spider_dbton[roop_count2].wrapper == spider_dbton_odbc_mariadb.wrapper)
-        push_warning_printf(current_thd, Sql_condition::WARN_LEVEL_WARN,
-                            ER_WARN_DEPRECATED_SYNTAX,
-                            ER_THD(current_thd, ER_WARN_DEPRECATED_SYNTAX),
-                            spider_dbton_odbc_mariadb.wrapper,
-                            spider_dbton_odbc.wrapper);
-
+        warn_deprecated<104>(current_thd, spider_dbton_odbc_mariadb.wrapper,
+                             spider_dbton_odbc.wrapper);
 #endif /* HAVE_SPIDER_UNIXODBC */
 
       DBUG_PRINT("info",
