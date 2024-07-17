@@ -5696,8 +5696,6 @@ static int init_server_components()
       MARIADB_REMOVED_OPTION("time-format"),
       MARIADB_REMOVED_OPTION("wsrep-causal-reads"),
 
-      /* removed in 11.5 */
-      MARIADB_REMOVED_OPTION("wsrep-load-data-splitting"),
 
       /* removed in 12.0 */
       MARIADB_REMOVED_OPTION("big-tables"),
