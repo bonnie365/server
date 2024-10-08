@@ -1769,7 +1769,8 @@ TRANSACTIONAL_INLINE inline void trx_t::commit_in_memory(mtr_t *mtr)
      transaction, also commits or rolls back as a wsrep
      transaction. Wsrep applier may turn wsrep off temporarily for
      rollback when the applying of wsrep transactions is retried. */
-  ut_ad(is_wsrep() == wsrep_on(mysql_thd) || wsrep_thd_in_rollback(mysql_thd));
+  /* Disconnected XA PREPARED transactions don't have THD object. */
+  ut_ad(!mysql_thd || is_wsrep() == wsrep_on(mysql_thd) || wsrep_thd_in_rollback(mysql_thd));
 
   /* Serialization history has been written and the transaction is
   committed in memory, which makes this commit ordered. Release commit
