@@ -5282,10 +5282,16 @@ bool wsrep_check_support(THD* thd,
              "SYSTEM VERSIONING AS SELECT in Galera cluster");
     return true;
   }
-  /* CREATE SEQUENCE ... ENGINE=xxx Galera cluster supports
+  /*
+    CREATE TABLE ... ENGINE=SEQUENCE is not supported in
+    Galera cluster.
+    CREATE SEQUENCE ... ENGINE=xxx Galera cluster supports
     only InnoDB-sequences.
   */
-  if (thd->lex->sql_command == SQLCOM_CREATE_SEQUENCE &&
+  if (((used_engine && create_info->db_type &&
+       (create_info->db_type->db_type == DB_TYPE_SEQUENCE ||
+        create_info->db_type->db_type >= DB_TYPE_FIRST_DYNAMIC)) ||
+       thd->lex->sql_command == SQLCOM_CREATE_SEQUENCE) &&
       wsrep_check_sequence(thd, create_info->seq_create_info, used_engine))
     return true;
 
@@ -12039,7 +12045,6 @@ alter_copy:
 
 #ifdef WITH_WSREP
   wsrep_nbo_phase_one_end(thd);
-
 #endif /* WITH_WSREP */
 
   DBUG_ASSERT(new_table->s->hlindexes() <= 1);
@@ -13871,34 +13876,11 @@ bool Sql_cmd_create_table_like::execute(THD *thd)
 #endif
 
 #ifdef WITH_WSREP
-  if (WSREP(thd))
+  if (WSREP(thd) &&
+      wsrep_check_support(thd, wsrep_ctas, used_engine, &create_info))
   {
-    /* [CREATE|ALTER] TABLE ... ENGINE= */
-    if (create_info.used_fields & HA_CREATE_USED_ENGINE)
-    {
-        handlerton *orig_ht= create_info.db_type;
-	if (check_engine(thd, create_table->db.str, create_table->table_name.str, &create_info))
-	{
-	  create_info.db_type= orig_ht;
-	  res=1;
-	  goto end_with_restore_list;
-	}
-	create_info.db_type= orig_ht;
-	if (create_info.db_type->db_type >= DB_TYPE_FIRST_DYNAMIC)
-	{
-	  my_error(ER_NOT_SUPPORTED_YET, MYF(0),
-		   "used ENGINE (in Galera cluster)");
-	  res=1;
-	  goto end_with_restore_list;
-	}
-    }
-    /* CREATE TABLE ... [AS SELECT| WITH SYSTEM VERSIONING
-       CREATE SEQUENCE ... */
-    if(wsrep_check_support(thd, wsrep_ctas, used_engine, &create_info))
-    {
-      res= 1;
-      goto end_with_restore_list;
-    }
+    res= 1;
+    goto end_with_restore_list;
   }
 #endif /* WITH_WSREP */
 
