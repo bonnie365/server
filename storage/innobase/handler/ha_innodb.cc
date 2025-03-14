@@ -16385,6 +16385,12 @@ ha_innobase::extra(
 			break;
 		}
 
+		if (!m_prebuilt->table->skip_alter_undo) {
+			/* This could be invoked inside INSERT...SELECT.
+			We do not want any extra log writes, because
+			they could cause a severe performance regression. */
+			break;
+		}
 		if (alter_undo == dict_table_t::IGNORE_UNDO) {
 			trx->reset_and_truncate_undo();
 		}
