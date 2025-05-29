@@ -201,9 +201,8 @@ lock_tables_check(THD *thd, TABLE **tables, uint count, uint flags)
       In any case, read only does not apply to temporary tables or slave
       threads.
     */
-    if (unlikely(opt_readonly) &&
-        !(flags & MYSQL_LOCK_IGNORE_GLOBAL_READ_ONLY) && !t->s->tmp_table &&
-        !thd->slave_thread)
+    if (unlikely(opt_readonly) && thd->is_read_only_ctx() &&
+        !(flags & MYSQL_LOCK_IGNORE_GLOBAL_READ_ONLY) && !t->s->tmp_table)
     {
       switch (opt_readonly)
       {

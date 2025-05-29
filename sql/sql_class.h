@@ -3834,7 +3834,8 @@ public:
   {
     if (likely(!opt_readonly) || slave_thread ||
         ((security_ctx->master_access & PRIV_IGNORE_READ_ONLY) &&
-         opt_readonly != READONLY_NO_LOCK_NO_ADMIN))
+         opt_readonly != READONLY_NO_LOCK_NO_ADMIN) ||
+        !IF_WSREP(!wsrep_applier, 1))
       return false;
     mariadb_error_read_only();
     return true;
