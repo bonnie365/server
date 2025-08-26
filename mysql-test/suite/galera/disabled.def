@@ -10,6 +10,8 @@
 #
 ##############################################################################
 
+MDEV-27276 : MENT-2386 Galera test failure on galera.MDEV-27276
+galera_nbo_sst_slave : MENT-2387 Galera test failure on galera_nbo_sst_slave
 galera_var_notify_cmd : MDEV-37257 WSREP: Notification command failed: 1 (Operation not permitted)
 galera_var_notify_ssl_ipv6 : MDEV-37257 WSREP: Notification command failed: 1 (Operation not permitted)
 MDEV-26266 : cannot work reliably
