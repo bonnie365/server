@@ -14,6 +14,9 @@
 --error 0,1,2
 --remove_file $MYSQL_TMP_DIR/galera_wsrep_start_position.log
 
+--let $grp_skip_reason = No gcache
+--source include/not_galera_plugin.inc
+
 CREATE TABLE t1 (f1 INTEGER PRIMARY KEY) ENGINE=InnoDB;
 INSERT INTO t1 VALUES (1);
 SET SESSION wsrep_sync_wait = 0;

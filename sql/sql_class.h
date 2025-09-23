@@ -975,6 +975,7 @@ typedef struct system_variables
   ulong   wsrep_trx_fragment_unit;
   ulong   wsrep_OSU_method;
   uint    wsrep_sync_wait;
+  double  wsrep_sync_wait_timeout;
 
   vers_asof_timestamp_t vers_asof_timestamp;
   my_bool binlog_alter_two_phase;
@@ -6353,7 +6354,6 @@ private:
   Wsrep_condition_variable m_wsrep_cond;
   Wsrep_client_service m_wsrep_client_service;
   Wsrep_client_state m_wsrep_client_state;
-
 public:
   Wsrep_client_state& wsrep_cs() { return m_wsrep_client_state; }
   const Wsrep_client_state& wsrep_cs() const { return m_wsrep_client_state; }
@@ -6369,6 +6369,8 @@ public:
   wait_for_commit wsrep_wfc;
   bool wsrep_applier_is_in_rollback() const
   { return wsrep_applier_in_rollback; }
+  /* Galera plugin log position for committing transaction. */
+  long long wsrep_grp_log_position;
 #endif /* WITH_WSREP */
 
   /* Handling of timeouts for commands */

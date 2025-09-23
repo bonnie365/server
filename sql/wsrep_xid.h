@@ -25,13 +25,17 @@
 #include "wsrep/xid.hpp"
 #include "handler.h" // XID typedef
 
-void wsrep_xid_init(xid_t*, const wsrep::gtid&, const wsrep_server_gtid_t&);
+void wsrep_xid_init(xid_t*, const wsrep::gtid&, const wsrep_server_gtid_t&,
+                    long long);
 const wsrep::id& wsrep_xid_uuid(const XID&);
 wsrep::seqno wsrep_xid_seqno(const XID&);
 
 template<typename T> T wsrep_get_SE_checkpoint();
-bool wsrep_set_SE_checkpoint(const wsrep::gtid& gtid, const wsrep_server_gtid_t&);
-bool wsrep_get_SE_checkpoint(XID&);
+int64_t wsrep_get_SE_checkpoint_provider_position();
+bool wsrep_set_SE_checkpoint(const wsrep::gtid& gtid,
+                             const wsrep_server_gtid_t&,
+                             long long position);
+//void wsrep_get_SE_checkpoint(XID&);             /* uncomment if needed */
 //void wsrep_set_SE_checkpoint(XID&);             /* uncomment if needed */
 
 void wsrep_sort_xid_array(XID *array, int len);
