@@ -16400,13 +16400,7 @@ ha_innobase::extra(
 			they could cause a severe performance regression. */
 			break;
 		}
-		if (alter_undo == dict_table_t::IGNORE_UNDO) {
-			trx->reset_and_truncate_undo();
-		}
-
-		m_prebuilt->table->skip_alter_undo =
-			dict_table_t::NORMAL_UNDO;
-
+		m_prebuilt->table->skip_alter_undo = 0;
 		if (dberr_t err= trx->bulk_insert_apply<TRX_DDL_BULK>()) {
 			trx->rollback();
 			return convert_error_code_to_mysql(
