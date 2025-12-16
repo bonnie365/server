@@ -96,6 +96,7 @@ extern uint32      wsrep_gtid_domain_id;
 extern std::atomic <bool > wsrep_thread_create_failed;
 extern ulonglong   wsrep_mode;
 extern uint        wsrep_applier_retry_count;
+extern const char *wsrep_applier_priority;
 
 enum enum_wsrep_ssl_mode
 {
