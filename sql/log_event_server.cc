@@ -67,6 +67,10 @@
 
 
 #if defined(HAVE_REPLICATION)
+
+// replicated record's before-image mimatch with the slave local one
+#define SLAVE_ERR_RECORD_CHANGED HA_ERR_LAST + 1000
+
 static int rows_event_stmt_cleanup(rpl_group_info *rgi, THD* thd);
 
 static const char *HA_ERR(int i)
@@ -6413,6 +6417,105 @@ void Rows_log_event::pack_info(Protocol *protocol)
                                "table_id: %llu%s", m_table_id, flagstr);
   protocol->store(buf, bytes, &my_charset_bin);
 }
+
+/*
+  The method checks whether it is running by slave, and when so
+  whether the execution is not optimistic.
+  Having the mode optimistic but speculation isn't such indicates
+  "normal" execution.
+
+  Returns   true  when both condtions are true,
+            flase otherwise.
+*/
+bool Rows_log_event::is_cdr_conflict(int err, rpl_group_info *rgi,
+				     trg_event_type *trg_type_)
+{
+  return m_table->s->primary_key < MAX_KEY &&
+         rgi->rli->mi /* not online alter and the likes */ &&
+	 (rgi->rli->mi->parallel_mode <=  SLAVE_PARALLEL_OPTIMISTIC &&
+	  rgi->speculation != rpl_group_info::SPECULATE_OPTIMISTIC);
+}
+
+/**
+  Checks the error and consults the slave parallel mode to decide
+  whether the error represents a genuine replicatoin conflict.
+  The method applies to Update- and Delete-rows applying errors.
+  @return @c true   if it is
+          @c false  otherwise.
+*/
+bool Update_rows_log_event::is_cdr_conflict(int err, rpl_group_info *rgi,
+					    trg_event_type *trg_type)
+{
+  if (!Rows_log_event::is_cdr_conflict(err, rgi, trg_type))
+    return false;
+
+  switch (err)
+  {
+    case HA_ERR_KEY_NOT_FOUND:
+    case HA_ERR_END_OF_FILE:
+      *trg_type= TRG_EVENT_CONFLICT_UPDATE_DELETE;
+      break;
+    case HA_ERR_FOUND_DUPP_UNIQUE:
+    case HA_ERR_RECORD_CHANGED:
+      *trg_type= TRG_EVENT_CONFLICT_UPDATE;
+      break;
+    case SLAVE_ERR_RECORD_CHANGED:
+      *trg_type= TRG_EVENT_CONFLICT_UPDATE;
+      break;
+    default:
+      *trg_type= TRG_EVENT_MAX;
+  }
+  return *trg_type != TRG_EVENT_MAX;
+}
+
+bool Delete_rows_log_event::is_cdr_conflict(int err, rpl_group_info *rgi,
+					    trg_event_type *trg_type)
+{
+  if (!Rows_log_event::is_cdr_conflict(err, rgi, trg_type))
+    return false;
+
+  switch (err)
+  {
+    case HA_ERR_KEY_NOT_FOUND:
+    case HA_ERR_END_OF_FILE:
+      *trg_type= TRG_EVENT_CONFLICT_DELETE_DELETE;
+      break;
+    case HA_ERR_RECORD_CHANGED:
+      *trg_type= TRG_EVENT_CONFLICT_DELETE_UPDATE;
+      break;
+    case SLAVE_ERR_RECORD_CHANGED:
+      *trg_type= TRG_EVENT_CONFLICT_DELETE_UPDATE;
+      break;
+    default:
+      *trg_type= TRG_EVENT_MAX;
+  }
+  return *trg_type != TRG_EVENT_MAX;
+}
+
+/*
+  This is Write-rows specific predicate.
+*/
+bool Write_rows_log_event::is_cdr_conflict(int err, rpl_group_info *rgi,
+					   trg_event_type *trg_type)
+{
+  bool ret= false;
+
+  if (!Rows_log_event::is_cdr_conflict(err, rgi, trg_type))
+    return ret;
+
+  switch (err)
+  {
+    case HA_ERR_FOUND_DUPP_UNIQUE:
+    case HA_ERR_FOUND_DUPP_KEY:
+      ret= true;
+      *trg_type= TRG_EVENT_CONFLICT_INSERT;
+      break;
+    default:
+      ret= false;
+  }
+  return ret;
+}
+
 #endif
 
 
@@ -7571,7 +7674,8 @@ Write_rows_log_event::do_after_row_operations(int error)
 bool Rows_log_event::process_triggers(trg_event_type event,
                                       trg_action_time_type time_type,
                                       bool old_row_is_record1,
-                                      bool *skip_row_indicator)
+                                      bool *skip_row_indicator,
+				      bool *cdr_error_indicator)
 {
   bool result;
   DBUG_ENTER("Rows_log_event::process_triggers");
@@ -7581,13 +7685,17 @@ bool Rows_log_event::process_triggers(trg_event_type event,
     result= m_table->triggers->process_triggers(thd, event,
                                                 time_type,
                                                 old_row_is_record1,
-                                                skip_row_indicator);
+                                                skip_row_indicator,
+						nullptr,
+						cdr_error_indicator);
   }
   else
     result= m_table->triggers->process_triggers(thd, event,
                                                 time_type,
                                                 old_row_is_record1,
-                                                skip_row_indicator);
+                                                skip_row_indicator,
+						nullptr,
+						cdr_error_indicator);
 
   DBUG_RETURN(result);
 }
@@ -7795,36 +7903,64 @@ Write_rows_log_event::write_row(rpl_group_info *rgi,
   DBUG_EXECUTE_IF("write_row_inject_sleep_before_ha_write_row",
                   my_sleep(20000););
   if (table->s->sequence)
+  {
     error= update_sequence();
+
+    /*
+      Sequences need their triggers manually run. For other table types,
+      Write_record::write_record() runs triggers internally.
+
+      TODO: there are currently no MTR tests which test this condition,
+            they should be added
+    */
+    if (invoke_triggers && !trg_skip_row &&
+        unlikely(process_triggers(TRG_EVENT_INSERT, TRG_ACTION_AFTER, true,
+                                  nullptr)))
+    {
+      error= HA_ERR_GENERIC; // in case if error is not set yet
+    }
+  }
   else
   {
-    int ret_err;
     error= m_write_record->write_record();
-    /*
-      A failure during after-trigger can result in an error being returned
-      without m_write_record->last_errno() set. Our return value functions
-      both as a true/false error indication and as an error code, so we return
-      HA_ERR_GENERIC in this case.
+    if (error)
+    {
+      DBUG_ASSERT(m_write_record->last_errno() > 0);
 
-      To the code return style, here a suggestion from knielsen to how
-      to improve:
-         It would be better if write_row() would return just a boolean
-         error indication, and then output the actual error code (if
-         any) in some output variable. Then this check and conversion
-         to HA_ERR_GENERIC could be put in a central place in
-         Rows_log_event::do_apply_event().
-    */
-    ret_err= error ?
-	     (m_write_record->last_errno() ?
-	      m_write_record->last_errno() : HA_ERR_GENERIC): 0;
+      int error_handler= m_write_record->last_errno();
+      trg_event_type trg_type;
+      bool is_cdr= is_cdr_conflict(error_handler, rgi, &trg_type);
+      if (invoke_triggers && is_cdr)
+      {
+	bool trg_error_row= false;
+	if (m_write_record->prepare_handle_duplicate(error_handler))
+	  goto err; // OLD record retrieval failure has been reported
 
-    DBUG_RETURN(ret_err);
+	memcpy(table->record[3], table->record[1], table->s->reclength); // DUMMY ORG
+	thd->get_stmt_da()->reset_diagnostics_area();
+	table->pos_in_table_list->trg_event_map|= trg2bit(trg_type);
+	if (unlikely(process_triggers(trg_type, TRG_ACTION_AT_CONFLICT, true,
+                                      &trg_skip_row, &trg_error_row)))
+	{
+	  DBUG_RETURN(HA_ERR_GENERIC);
+	}
+	else
+	{
+	  if (trg_skip_row)
+	    error= 0;
+	  else if (!trg_error_row)
+	  {
+	    if ((error= table->file->ha_update_row(table->record[1],
+						   table->record[0])))
+	      table->file->print_error(error, MYF(0)); // TODO: report trigger error, see Sql_cmd_get_diagnostics::execute aa template
+	  }
+	}
+      }
+      err:
+      if (error)
+	DBUG_RETURN(m_write_record->last_errno());
+    }
   }
-
-  if (invoke_triggers && !trg_skip_row &&
-      unlikely(process_triggers(TRG_EVENT_INSERT, TRG_ACTION_AFTER, true,
-                                nullptr)))
-    error= HA_ERR_GENERIC; // in case if error is not set yet
 
   DBUG_RETURN(error);
 }
@@ -7919,9 +8055,10 @@ uint8 Write_rows_log_event::get_trg_event_map() const
     referencing tables.
   */
   if (slave_exec_mode_options == SLAVE_EXEC_MODE_IDEMPOTENT)
-    return trg2bit(TRG_EVENT_INSERT) | trg2bit(TRG_EVENT_DELETE);
+    return trg2bit(TRG_EVENT_INSERT) | trg2bit(TRG_EVENT_DELETE) |
+           trg2bit(TRG_EVENT_CONFLICT_INSERT);
   else
-    return trg2bit(TRG_EVENT_INSERT);
+    return trg2bit(TRG_EVENT_INSERT) | trg2bit(TRG_EVENT_CONFLICT_INSERT);
 }
 #endif
 
@@ -7936,10 +8073,13 @@ uint8 Write_rows_log_event::get_trg_event_map() const
 
   @returns true if different.
 */
-static bool record_compare(TABLE *table, bool vers_from_plain= false)
+static bool record_compare(TABLE *table, bool vers_from_plain= false,
+			   uint idx= 1)
 {
   bool result= false;
   bool all_values_set= bitmap_is_set_all(&table->has_value_set);
+  ptrdiff_t rec_offset = table->record[idx] - table->record[0];
+  DBUG_ASSERT(table->s->rec_buff_length == rec_offset || idx > 1);
 
   /**
     Compare full record only if:
@@ -7958,15 +8098,17 @@ static bool record_compare(TABLE *table, bool vers_from_plain= false)
       && all_values_set)
   {
     normalize_null_bits(table);
-    result= cmp_record(table, record[1]);
+    result= cmp_record(table, record[idx]);
     goto record_compare_exit;
   }
 
   /* Compare null bits */
-  if (all_values_set && memcmp(table->null_flags,
-                               table->null_flags + table->s->rec_buff_length,
-                               table->s->null_bytes))
-    goto record_compare_differ;                         // Diff in NULL value
+  if (all_values_set)
+  {
+    if (memcmp(table->null_flags, table->null_flags + rec_offset,
+               table->s->null_bytes))
+      goto record_compare_differ;                         // Diff in NULL value
+  }
 
   /* Compare fields */
   for (Field **ptr=table->field ; *ptr ; ptr++)
@@ -7992,16 +8134,17 @@ static bool record_compare(TABLE *table, bool vers_from_plain= false)
     */
     if (!all_values_set)
     {
+      DBUG_ASSERT(idx == 1); // regular record[1]
+
       if (!f->has_explicit_value() &&
           /* Don't skip row_end if replicating unversioned -> versioned */
           !(vers_from_plain && table->vers_end_field() == f))
         continue;
-      if (f->is_null() != f->is_null(table->s->rec_buff_length))
+      if (f->is_null() != f->is_null(rec_offset))
         goto record_compare_differ;
     }
-
     if (!f->is_null() && !f->vcol_info &&
-        f->cmp_binary_offset(table->s->rec_buff_length))
+        f->cmp_binary_offset(rec_offset))
       goto record_compare_differ;
   }
 
@@ -8329,7 +8472,7 @@ static int end_of_file_error(rpl_group_info *rgi)
   for any following update/delete command.
 */
 
-int Rows_log_event::find_row(rpl_group_info *rgi)
+int Rows_log_event::find_row(rpl_group_info *rgi, bool do_compare_records)
 {
   DBUG_ENTER("Rows_log_event::find_row");
 
@@ -8340,7 +8483,6 @@ int Rows_log_event::find_row(rpl_group_info *rgi)
   int error= 0;
   bool is_table_scan= false, is_index_scan= false;
   Check_level_instant_set clis(table->in_use, CHECK_FIELD_IGNORE);
-
   /*
     rpl_row_tabledefs.test specifies that
     if the extra field on the slave does not have a default value
@@ -8352,7 +8494,8 @@ int Rows_log_event::find_row(rpl_group_info *rgi)
   /* Drop the explicit value marks left by the previously unpacked row */
   table->reset_default_fields();
   error= unpack_current_row(rgi);
-
+  if (!error && do_compare_records && m_table->triggers->has_cdr_triggers())
+    memcpy(table->record[3], table->record[0], table->s->reclength);
   m_vers_from_plain= false;
   if (table->versioned())
   {
@@ -8408,7 +8551,7 @@ int Rows_log_event::find_row(rpl_group_info *rgi)
         error= row_not_found_error(rgi);
       table->file->print_error(error, MYF(0));
     }
-    DBUG_RETURN(error);
+    goto comp_rec;
   }
 
   // We can't use position() - try other methods.
@@ -8601,6 +8744,18 @@ end:
   if (is_table_scan || is_index_scan)
     issue_long_find_row_warning(get_general_type_code(), m_table->alias.c_ptr(), 
                                 is_index_scan, rgi);
+comp_rec:
+  if (error == 0 && rgi->rli->mi /* !online alter */ && do_compare_records &&
+      m_table->triggers->has_cdr_triggers())
+  {
+    if (record_compare(table, m_vers_from_plain, 3))
+    {
+      /* Mismatch in non-PK attributes */
+      if (slave_exec_mode != SLAVE_EXEC_MODE_IDEMPOTENT)
+        error= SLAVE_ERR_RECORD_CHANGED; // todo/fixme: a new error?
+    }
+   }
+
   DBUG_RETURN(error);
 }
 
@@ -8666,16 +8821,107 @@ int Delete_rows_log_event::do_exec_row(rpl_group_info *rgi)
 {
   int error;
   const bool invoke_triggers= m_table->triggers && do_invoke_trigger();
+  trg_event_type trg_type;
+  bool is_cdr= false;
 
   thd_proc_info(thd, "Delete_rows_log_event::find_row()");
-  if (likely(!(error= find_row(rgi))))
+  if (likely(!(error= find_row(rgi, invoke_triggers))) ||
+      (is_cdr= (invoke_triggers && is_cdr_conflict(error, rgi, &trg_type))))
   {
+    bool trg_skip_row= false;
+    if (error)
+    {
+      TABLE *table= m_table;
+      auto *trg= table->triggers;
+      bool trg_error_row= false;
+      bool is_missing_row= (trg_type == TRG_EVENT_CONFLICT_DELETE_DELETE);
+
+      DBUG_ASSERT(trg_type == TRG_EVENT_CONFLICT_DELETE_UPDATE ||
+                  trg_type == TRG_EVENT_CONFLICT_DELETE_DELETE);
+
+      /* 1. Preserve the found slave record (or empty buffer) as OLD in record[1] */
+      store_record(table, record[1]);
+
+      /* 2. Initialize NEW resolution buffer in record[0] using defaults. */
+      prepare_record(table);
+
+      /* 3. Sentinel for NEW (record[0]): Arm to detect trigger resolution. */
+      KEY *pk_info= &table->key_info[table->s->primary_key];
+      uint pk_idx= pk_info->key_part[0].fieldnr - 1;
+      Field *pk_sentinel_new= trg->nullable_fields()[pk_idx];
+
+      pk_sentinel_new->set_null();
+      thd->get_stmt_da()->reset_diagnostics_area(); // TODO: imporove/report-if-will-needed
+      table->pos_in_table_list->trg_event_map|= trg2bit(trg_type);
+      if (trg->process_triggers(table->in_use, trg_type,
+                                TRG_ACTION_AT_CONFLICT, true, &trg_skip_row,
+                                nullptr, &trg_error_row))
+      {
+#if 0
+	if (is_missing_row)
+          table->null_row= save_null_row; // p.4
+#endif
+        error= HA_ERR_GENERIC;
+        goto err;
+      }
+#if 0
+      if (is_missing_row)
+        table->null_row= save_null_row; // p.4
+#endif
+      if (trg_error_row)
+      {
+        table->file->print_error(error, MYF(0));
+	goto err;
+      }
+
+      error= 0; // todo: remember the initial error to repart later if necessary
+      if (trg_skip_row)
+      {
+      	goto err;
+      }
+      else if (!pk_sentinel_new->is_null())
+      {
+        /* 5. Resolution Path Execution:
+           - DELETE-DELETE: ha_write_row(record[0]) - record[0] is the new image.
+           - DELETE-UPDATE: ha_update_row(record[1], record[0]) - 1 is OLD, 0 is NEW.
+        */
+        if (is_missing_row)
+        {
+          error= table->file->ha_write_row(table->record[0]);
+        }
+        else
+        {
+          error= table->file->ha_update_row(table->record[1],
+                                            table->record[0]);
+        }
+
+        if (error)
+          table->file->print_error(error, MYF(0));
+
+        /* Resolution successfully applied; exit early to skip standard path */
+        goto err;
+      }
+      else if (is_missing_row)
+      {
+        /* DELETE-DELETE with no trigger resolution: Nothing to delete,
+           nothing to insert. We exit normally.
+        */
+        goto err;
+      }
+
+      /* 6. Fallthrough Case: Restore record[0] for standard delete.
+         prepare_record wiped record[0], so we restore OLD from record[1].
+      */
+      memcpy(table->record[0], table->record[1], table->s->reclength);
+    }
+
+    DBUG_ASSERT(error == 0);
+
     /*
       Delete the record found, located in record[0]
     */
     thd_proc_info(thd, "Delete_rows_log_event::ha_delete_row()");
 
-    bool trg_skip_row= false;
     if (invoke_triggers &&
         unlikely(process_triggers(TRG_EVENT_DELETE, TRG_ACTION_BEFORE, false,
                                   &trg_skip_row)))
@@ -8699,8 +8945,17 @@ int Delete_rows_log_event::do_exec_row(rpl_group_info *rgi)
         unlikely(process_triggers(TRG_EVENT_DELETE, TRG_ACTION_AFTER, false,
                                   nullptr)))
       error= HA_ERR_GENERIC; // in case if error is not set yet
+  err:
     m_table->file->ha_index_or_rnd_end();
   }
+  else
+  {
+    if (error == SLAVE_ERR_RECORD_CHANGED)
+      my_error(ER_INCONSISTENT_SLAVE_TABLE, MYF(0));
+    else
+      m_table->file->print_error(error, MYF(0));
+  }
+
   return error;
 }
 
@@ -8709,7 +8964,9 @@ int Delete_rows_log_event::do_exec_row(rpl_group_info *rgi)
 #if defined(HAVE_REPLICATION)
 uint8 Delete_rows_log_event::get_trg_event_map() const
 {
-  return trg2bit(TRG_EVENT_DELETE);
+  return trg2bit(TRG_EVENT_DELETE) |
+	 (trg2bit(TRG_EVENT_CONFLICT_DELETE_UPDATE) |
+	  trg2bit(TRG_EVENT_CONFLICT_DELETE_DELETE));
 }
 #endif
 
@@ -8793,13 +9050,20 @@ Update_rows_log_event::do_after_row_operations(int error)
 int
 Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
 {
-  const bool invoke_triggers= (m_table->triggers && do_invoke_trigger());
+  bool invoke_triggers= (m_table->triggers && do_invoke_trigger());
   bool trg_skip_row= false;
+  trg_event_type trg_type;
+  bool is_cdr;
 
   thd_proc_info(thd, "Update_rows_log_event::find_row()");
-  int error= find_row(rgi);
-  if (unlikely(error))
+  int error= find_row(rgi, invoke_triggers);
+  if (unlikely(error) &&
+      !(is_cdr= (invoke_triggers && is_cdr_conflict(error, rgi, &trg_type))))
   {
+    if (error == SLAVE_ERR_RECORD_CHANGED)
+      my_error(ER_INCONSISTENT_SLAVE_TABLE, MYF(0));
+    else
+      m_table->file->print_error(error, MYF(0));
     /*
       We need to read the second image in the event of error to be
       able to skip to the next pair of updates
@@ -8828,10 +9092,64 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
   m_curr_row= m_curr_row_end;
   /* this also updates m_curr_row_end */
   thd_proc_info(thd, "Update_rows_log_event::unpack_current_row()");
-  if (unlikely((error= unpack_current_row(rgi, &m_cols_ai))))
+  int err_unpack= unpack_current_row(rgi, &m_cols_ai);
+  if (unlikely(err_unpack))
+  {
+    error= err_unpack;
     goto err;
+  }
   if (m_table->s->long_unique_table)
     m_table->update_virtual_fields(m_table->file, VCOL_UPDATE_FOR_WRITE);
+
+  if (error && invoke_triggers)
+  {
+    TABLE *table= m_table;
+    auto *trg= table->triggers;
+    //bool skip_row= false;
+    bool trg_error_row= false;
+    thd->get_stmt_da()->reset_diagnostics_area(); // TODO: imporove
+    table->pos_in_table_list->trg_event_map|= trg2bit(trg_type);
+    if (trg->process_triggers(table->in_use, trg_type,
+                              TRG_ACTION_AT_CONFLICT, true, &trg_skip_row,
+			      nullptr, &trg_error_row))
+    {
+      error= HA_ERR_GENERIC;
+      goto err;
+    }
+    else
+    {
+      if (trg_skip_row)
+      {
+        error= 0;
+      }
+      else if (trg_error_row)
+      {
+        table->file->print_error(error, MYF(0));
+      }
+      else
+      {
+	if (trg_type == TRG_EVENT_CONFLICT_UPDATE)
+	{
+	  DBUG_ASSERT(error == HA_ERR_RECORD_CHANGED ||
+		      error == SLAVE_ERR_RECORD_CHANGED);
+	  if ((error= table->file->ha_update_row(table->record[1],
+						 table->record[0])))
+	    table->file->print_error(error, MYF(0)); // todo: push to error stack
+	}
+	else
+	{
+	  DBUG_ASSERT(trg_type == TRG_EVENT_CONFLICT_UPDATE_DELETE);
+
+	  if ((error= m_table->file->ha_write_row(m_table->record[0])))
+	  {
+	    table->file->print_error(error, MYF(0));
+	  }
+	}
+      }
+      goto err;
+    }
+    invoke_triggers /* emulates use CDR */ = false;
+  }
 
   /*
     Now we have the right row to update.  The old row (the one we're
@@ -8886,9 +9204,9 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
       tl->trg_event_map|= trg2bit(TRG_EVENT_DELETE);
     }
   }
-  error= m_table->file->ha_update_row(m_table->record[1], m_table->record[0]);
+  error= m_table->file->ha_update_row(m_table->record[1], m_table->record[0]); // CDR loop for each uk_i^(dup); do call CDR(); goto do_update; done
   tl->trg_event_map= trg_event_map_save;
-  if (unlikely(error == HA_ERR_RECORD_IS_THE_SAME))
+  if (unlikely(error == HA_ERR_RECORD_IS_THE_SAME)) // TODO: CDR to handle it too
     error= 0;
   if (!error && m_vers_from_plain && m_table->versioned(VERS_TIMESTAMP))
   {
@@ -8913,7 +9231,9 @@ err:
 #if defined(HAVE_REPLICATION)
 uint8 Update_rows_log_event::get_trg_event_map() const
 {
-  return trg2bit(TRG_EVENT_UPDATE);
+  return trg2bit(TRG_EVENT_UPDATE) |
+	 (trg2bit(TRG_EVENT_CONFLICT_UPDATE) |
+	  trg2bit(TRG_EVENT_CONFLICT_UPDATE_DELETE));
 }
 #endif
 

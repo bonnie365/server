@@ -7862,7 +7862,7 @@ public:
   /* Pointer to Table_trigger_list object for table of this trigger */
   Table_triggers_list *triggers;
   /* Is this item represents row from NEW or OLD row ? */
-  enum __attribute__((packed)) row_version_type {OLD_ROW, NEW_ROW};
+  enum __attribute__((packed)) row_version_type {OLD_ROW, NEW_ROW, ORG_ROW};
   row_version_type row_version;
   /* Index of the field in the TABLE::field array */
   field_index_t field_idx;

@@ -1,0 +1,51 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+--connection slave
+STOP SLAVE;
+set @sav_slave_run_triggers_for_rbr = @@global.slave_run_triggers_for_rbr;
+SET @@global.slave_run_triggers_for_rbr = YES;
+START SLAVE;
+
+--connection master
+CREATE TABLE t (pk INT PRIMARY KEY, val INT) ENGINE=InnoDB;
+INSERT INTO t VALUES (1, 50);
+--sync_slave_with_master
+
+--connection slave
+delimiter |;
+CREATE TRIGGER trg FOR CONFLICT UPDATE_UPDATE ON t FOR EACH ROW
+BEGIN
+  SIGNAL SQLSTATE '02TRG';
+END|
+delimiter ;|
+
+UPDATE t SET val = 999 WHERE pk = 1;
+
+# SELECT likely to use an internal table object that slave applier will be processing with too later.
+# In MENT-2666 that can lead to false positive at ORG vs OLD records
+# comparison.
+SELECT val FROM t WHERE pk = 1;
+
+--connection master
+UPDATE t SET val = 100 WHERE pk = 1;
+--source include/save_master_pos.inc
+
+--connection slave
+--source include/sync_with_master.inc
+
+
+--sleep 0.5
+SELECT @@SERVER_ID;
+SELECT val FROM t WHERE pk = 1;
+
+--sleep 1
+SELECT val FROM t WHERE pk = 1;
+
+DROP TRIGGER trg;
+--connection master
+DROP TABLE t;
+--sync_slave_with_master
+set @@global.slave_run_triggers_for_rbr = @sav_slave_run_triggers_for_rbr;
+--source include/rpl_end.inc

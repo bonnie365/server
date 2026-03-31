@@ -1,0 +1,36 @@
+include/master-slave.inc
+[connection master]
+connection slave;
+include/stop_slave.inc
+SET @@global.slave_run_triggers_for_rbr = YES;
+call mtr.add_suppression("Can.t find record in 't1'");
+include/start_slave.inc
+connection master;
+CREATE TABLE t1 (a INT, b INT, c VARCHAR(64)) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1, 1, 'orig');
+connection slave;
+connection slave;
+CREATE TRIGGER cdr_du FOR CONFLICT DELETE_UPDATE ON t1 FOR EACH ROW
+BEGIN
+SET NEW.a = ORG.a;
+SET NEW.c = CONCAT(ORG.c, ':merged');
+END|
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 999, c = 'slave' WHERE a = 1;
+SET sql_log_bin = 1;
+connection master;
+DELETE FROM t1 WHERE a = 1;
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1032]
+SELECT * FROM t1;
+a	b	c
+1	999	slave
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 1, c = 'orig' WHERE a = 1;
+SET sql_log_bin = 1;
+include/start_slave.inc
+connection master;
+DROP TABLE t1;
+connection slave;
+set @@global.slave_run_triggers_for_rbr = NO;
+include/rpl_end.inc

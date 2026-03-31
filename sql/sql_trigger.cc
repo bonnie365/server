@@ -976,7 +976,7 @@ bool Table_triggers_list::create_trigger(THD *thd, TABLE_LIST *tables,
     matter that we choose for both OLD and NEW values the same versions
     of Field objects here.
   */
-  old_field= new_field= table->field;
+  org_field= old_field= new_field= table->field;
 
   if (iterate_trigger_fields_and_run_func(
         lex->sphead->m_trg_table_fields,
@@ -1544,6 +1544,10 @@ Table_triggers_list::~Table_triggers_list()
     for (Field **fld_ptr= record1_field; *fld_ptr; fld_ptr++)
       delete *fld_ptr;
 
+  if (record3_field)
+    for (Field **fld_ptr= record3_field; *fld_ptr; fld_ptr++)
+      delete *fld_ptr;
+
   DBUG_VOID_RETURN;
 }
 
@@ -1566,8 +1570,10 @@ bool Table_triggers_list::prepare_record_accessors(TABLE *table)
   Field **fld, **trg_fld;
 
   if ((has_triggers(TRG_EVENT_INSERT,TRG_ACTION_BEFORE) ||
-       has_triggers(TRG_EVENT_UPDATE,TRG_ACTION_BEFORE)) &&
-      (table->s->stored_fields != table->s->null_fields))
+       has_triggers(TRG_EVENT_UPDATE,TRG_ACTION_BEFORE) ||
+       (has_triggers(TRG_EVENT_CONFLICT_DELETE_DELETE, TRG_ACTION_AT_CONFLICT) ||
+	has_triggers(TRG_EVENT_CONFLICT_DELETE_UPDATE, TRG_ACTION_AT_CONFLICT)))
+	&& (table->s->stored_fields != table->s->null_fields))
 
   {
     int null_bytes= (table->s->fields - table->s->null_fields + 7)/8;
@@ -1618,7 +1624,8 @@ bool Table_triggers_list::prepare_record_accessors(TABLE *table)
   if (has_triggers(TRG_EVENT_UPDATE,TRG_ACTION_BEFORE) ||
       has_triggers(TRG_EVENT_UPDATE,TRG_ACTION_AFTER)  ||
       has_triggers(TRG_EVENT_DELETE,TRG_ACTION_BEFORE) ||
-      has_triggers(TRG_EVENT_DELETE,TRG_ACTION_AFTER))
+      has_triggers(TRG_EVENT_DELETE,TRG_ACTION_AFTER)  ||
+      has_cdr_triggers())
   {
     if (!(record1_field= (Field **)alloc_root(&table->mem_root,
                                               (table->s->fields + 1) *
@@ -1634,6 +1641,23 @@ bool Table_triggers_list::prepare_record_accessors(TABLE *table)
                                                    table->record[0]));
     }
     *trg_fld= 0;
+    if (has_cdr_triggers())
+    {
+      if (!(record3_field= (Field **) alloc_root(
+                &table->mem_root, (table->s->fields + 1) * sizeof(Field *))))
+        return 1;
+
+      for (fld= table->field, trg_fld= record3_field; *fld; fld++, trg_fld++)
+      {
+        if (!(*trg_fld= (*fld)->make_new_field(&table->mem_root, table,
+                                               table == (*fld)->table)))
+          return 1;
+        /* The Decoupling: Shift offset to record[3] */
+        (*trg_fld)->move_field_offset(
+            (my_ptrdiff_t) (table->record[3] - table->record[0]));
+      }
+      *trg_fld= 0;
+    }
   }
   return 0;
 }
@@ -2099,6 +2123,17 @@ void Table_triggers_list::add_trigger(trg_event_set trg_events,
                   ordering_clause,
                   anchor_trigger_name,
                   trigger);
+
+  for (trg_event_type ev : {TRG_EVENT_CONFLICT_INSERT,
+                            TRG_EVENT_CONFLICT_UPDATE,
+                            TRG_EVENT_CONFLICT_DELETE_UPDATE,
+                            TRG_EVENT_CONFLICT_UPDATE_DELETE,
+                            TRG_EVENT_CONFLICT_DELETE_DELETE})
+  {
+    if (is_trg_event_on(trg_events, ev))
+      add_trigger(ev, action_time, ordering_clause, anchor_trigger_name,
+                  trigger);
+  }
 }
 
 
@@ -2689,7 +2724,7 @@ static inline bool do_skip_row_indicator(Diagnostics_area *da,
   if (!skip_row_indicator)
     return false;
 
-  if (time_type == TRG_ACTION_BEFORE &&
+  if ((time_type == TRG_ACTION_BEFORE || time_type == TRG_ACTION_AT_CONFLICT) &&
       /*
         The '02' class signals a 'no data' condition, the subclass '02TRG'
         means 'no data in trigger' and this condition shouldn't be treated
@@ -2761,7 +2796,8 @@ bool Table_triggers_list::process_triggers(THD *thd,
                                            trg_action_time_type time_type,
                                            bool old_row_is_record1,
                                            bool *skip_row_indicator,
-                                           List<Item> *fields_in_update_stmt)
+                                           List<Item> *fields_in_update_stmt,
+					   bool *cdr_error_indicator)
 {
   bool err_status;
   Sub_statement_state statement_state;
@@ -2771,7 +2807,8 @@ bool Table_triggers_list::process_triggers(THD *thd,
   /*
     skip_row_indicator != nullptr for BEFORE INSERT/UPDATE/DELETE triggers
   */
-  DBUG_ASSERT((time_type == TRG_ACTION_BEFORE && skip_row_indicator) ||
+  DBUG_ASSERT(((time_type == TRG_ACTION_BEFORE ||
+		time_type == TRG_ACTION_AT_CONFLICT) && skip_row_indicator) ||
               (time_type == TRG_ACTION_AFTER && !skip_row_indicator));
   /*
     In case skip_indicator points to an out variable, its initial value
@@ -2790,12 +2827,17 @@ bool Table_triggers_list::process_triggers(THD *thd,
   {
     old_field= record1_field;
     new_field= record0_field;
+    org_field= record3_field; // Step 1 alias
   }
   else
   {
-    DBUG_ASSERT(event == TRG_EVENT_DELETE);
+    DBUG_ASSERT(event == TRG_EVENT_DELETE ||
+		((event == TRG_EVENT_CONFLICT_DELETE_UPDATE ||
+		  event == TRG_EVENT_CONFLICT_DELETE_DELETE) &&
+		 time_type == TRG_ACTION_AT_CONFLICT));
     new_field= record1_field;
     old_field= record0_field;
+    org_field= record3_field; // Mirroring OLD logic for DELETE context
   }
   /*
     This trigger must have been processed by the pre-locking
@@ -2856,17 +2898,25 @@ bool Table_triggers_list::process_triggers(THD *thd,
                                      &trigger_table->s->table_name,
                                      &trigger->subject_table_grants);
 
-    if (err_status &&
-        do_skip_row_indicator(thd->get_stmt_da(), skip_row_indicator,
-                              time_type))
+    if (err_status)
     {
-      /* Reset DA that is set on handling the statement
-           SIGNAL SSQLSTATE "02TRG"
-         raised from within a trigger */
-      err_status= false;
-      thd->get_stmt_da()->reset_diagnostics_area();
+      if (do_skip_row_indicator(thd->get_stmt_da(), skip_row_indicator,
+				time_type))
+      {
+        /* Reset DA that is set on handling the statement
+             SIGNAL SSQLSTATE "02TRG"
+           raised from within a trigger */
+        err_status= false;
+        thd->get_stmt_da()->reset_diagnostics_area();
+      }
+      /* check for custom CDR Error signal */
+      else if (cdr_error_indicator && time_type == TRG_ACTION_AT_CONFLICT &&
+               strcmp(thd->get_stmt_da()->get_sqlstate(), "51CDR") == 0)
+      {
+        *cdr_error_indicator= true;
+        err_status= false; // Clear for the loop, the caller will handle it
+      }
     }
-
     status_var_increment(thd->status_var.executed_triggers);
   } while (!err_status && (trigger= trigger->next[event]));
   thd->bulk_param= save_bulk_param;

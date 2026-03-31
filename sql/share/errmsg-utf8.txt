@@ -12399,3 +12399,5 @@ skip-to-error-number 6000
 
 ER_BLACKBOX_ERROR
 	eng "%s Black Box failed: %s"
+ER_INCONSISTENT_SLAVE_TABLE
+        eng "Before image of replicated record does not match the slave local record"

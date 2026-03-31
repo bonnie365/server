@@ -221,9 +221,19 @@ bool LEX::set_trigger_new_row(const LEX_CSTRING *name, Item *val,
   if (! val)
     val= new (thd->mem_root) Item_null(thd);
 
-  DBUG_ASSERT(trg_chistics.action_time == TRG_ACTION_BEFORE &&
-              (is_trg_event_on(trg_chistics.events, TRG_EVENT_INSERT) ||
-               is_trg_event_on(trg_chistics.events, TRG_EVENT_UPDATE)));
+  DBUG_ASSERT(
+      (trg_chistics.action_time == TRG_ACTION_BEFORE &&
+       (is_trg_event_on(trg_chistics.events, TRG_EVENT_INSERT) ||
+        is_trg_event_on(trg_chistics.events, TRG_EVENT_UPDATE))) ||
+      (trg_chistics.action_time == TRG_ACTION_AT_CONFLICT &&
+       (is_trg_event_on(trg_chistics.events, TRG_EVENT_CONFLICT_INSERT) ||
+        is_trg_event_on(trg_chistics.events, TRG_EVENT_CONFLICT_UPDATE) ||
+        is_trg_event_on(trg_chistics.events,
+                        TRG_EVENT_CONFLICT_DELETE_UPDATE) ||
+        is_trg_event_on(trg_chistics.events,
+                        TRG_EVENT_CONFLICT_DELETE_DELETE) ||
+        is_trg_event_on(trg_chistics.events,
+                        TRG_EVENT_CONFLICT_UPDATE_DELETE))));
 
   trg_fld= new (thd->mem_root)
             Item_trigger_field(thd, current_context(),
@@ -7012,12 +7022,18 @@ static bool is_old(const char *str)
          (str[2] == 'd' || str[2] == 'D');
 }
 
+static bool is_org(const char *str)
+{
+  return (str[0] == 'o' || str[0] == 'O') &&
+         (str[1] == 'r' || str[1] == 'R') &&
+         (str[2] == 'g' || str[2] == 'G');
+}
 
 bool LEX::is_trigger_new_or_old_reference(const LEX_CSTRING *name) const
 {
   // "name" is not necessarily NULL-terminated!
   return sphead && sphead->m_handler->type() == SP_TYPE_TRIGGER &&
-         name->length == 3 && (is_new(name->str) || is_old(name->str));
+         name->length == 3 && (is_new(name->str) || is_old(name->str) || is_org(name->str)); // ORG
 }
 
 
@@ -8694,9 +8710,11 @@ bool LEX::sp_while_loop_finalize(THD *thd)
 
 Item *LEX::create_and_link_Item_trigger_field(THD *thd,
                                               const LEX_CSTRING *name,
-                                              bool new_row)
+                                              bool new_row, bool org_row)
 {
   Item_trigger_field *trg_fld;
+
+  DBUG_ASSERT(!org_row || !new_row);
 
   if (unlikely(is_trg_event_on(trg_chistics.events, TRG_EVENT_INSERT) &&
                !new_row &&
@@ -8727,18 +8745,48 @@ Item *LEX::create_and_link_Item_trigger_field(THD *thd,
     my_error(ER_TRG_NO_SUCH_ROW_IN_TRG, MYF(0), "NEW", "on DELETE");
     return NULL;
   }
+  if (unlikely(
+          is_trg_event_on(trg_chistics.events, TRG_EVENT_CONFLICT_INSERT) &&
+          org_row))
+  {
+    my_error(ER_TRG_NO_SUCH_ROW_IN_TRG, MYF(0), "ORG", "on INSERT_INSERT");
+    return NULL;
+  }
 
-  DBUG_ASSERT(!new_row ||
-              (is_trg_event_on(trg_chistics.events, TRG_EVENT_INSERT) ||
-               is_trg_event_on(trg_chistics.events, TRG_EVENT_UPDATE)));
+  if (unlikely((is_trg_event_on(trg_chistics.events,
+                                TRG_EVENT_CONFLICT_UPDATE_DELETE) ||
+                is_trg_event_on(trg_chistics.events,
+                                TRG_EVENT_CONFLICT_DELETE_DELETE)) &&
+               (/* old_row */ !new_row && !org_row)))
+  {
+    my_error(
+        ER_TRG_NO_SUCH_ROW_IN_TRG, MYF(0), "OLD",
+        is_trg_event_on(trg_chistics.events, TRG_EVENT_CONFLICT_UPDATE_DELETE)
+            ? "on UPDATE_DELETE"
+            : "on DELETE_DELETE");
+    return NULL;
+  }
+  DBUG_ASSERT(
+      !new_row ||
+      (is_trg_event_on(trg_chistics.events, TRG_EVENT_INSERT) ||
+       is_trg_event_on(trg_chistics.events, TRG_EVENT_UPDATE) ||
+       is_trg_event_on(trg_chistics.events, TRG_EVENT_CONFLICT_INSERT) ||
+       is_trg_event_on(trg_chistics.events, TRG_EVENT_CONFLICT_UPDATE) ||
+       is_trg_event_on(trg_chistics.events,
+                       TRG_EVENT_CONFLICT_DELETE_UPDATE) ||
+       is_trg_event_on(trg_chistics.events,
+                       TRG_EVENT_CONFLICT_DELETE_DELETE) ||
+       is_trg_event_on(trg_chistics.events,
+                       TRG_EVENT_CONFLICT_UPDATE_DELETE)));
 
   const bool tmp_read_only=
     !(new_row && trg_chistics.action_time == TRG_ACTION_BEFORE);
   trg_fld= new (thd->mem_root)
              Item_trigger_field(thd, current_context(),
                                 new_row ?
-                                  Item_trigger_field::NEW_ROW:
-                                  Item_trigger_field::OLD_ROW,
+                                Item_trigger_field::NEW_ROW:
+				(!org_row ? Item_trigger_field::OLD_ROW :
+				 Item_trigger_field::ORG_ROW),
                                 *name, SELECT_ACL, tmp_read_only);
   /*
     Let us add this item to list of all Item_trigger_field objects
@@ -8764,8 +8812,9 @@ Item *LEX::make_item_colon_ident_ident(THD *thd,
     thd->parse_error();
     return NULL;
   }
+
   bool new_row= (a.str[0] == 'N' || a.str[0] == 'n');
-  return create_and_link_Item_trigger_field(thd, &b, new_row);
+  return create_and_link_Item_trigger_field(thd, &b, new_row, is_org(a.str));
 }
 
 
@@ -9052,8 +9101,7 @@ Item *LEX::create_item_ident_nospvar(THD *thd,
   if (is_trigger_new_or_old_reference(a))
   {
     bool new_row= (a->str[0]=='N' || a->str[0]=='n');
-
-    return create_and_link_Item_trigger_field(thd, b, new_row);
+    return create_and_link_Item_trigger_field(thd, b, new_row, is_org(a->str));
   }
 
   if (unlikely(current_select->no_table_names_allowed))
@@ -9784,7 +9832,9 @@ bool LEX::set_trigger_field(const LEX_CSTRING *name1, const LEX_CSTRING *name2,
   DBUG_ASSERT(is_trigger_new_or_old_reference(name1));
   if (unlikely(name1->str[0]=='O' || name1->str[0]=='o'))
   {
-    my_error(ER_TRG_CANT_CHANGE_ROW, MYF(0), "OLD", "");
+    my_error(ER_TRG_CANT_CHANGE_ROW, MYF(0),
+	     ((name1->str[1]=='L' || name1->str[1]=='l') ? "OLD" :
+	      (name1->str[1]=='R' || name1->str[1]=='r') ? "ORG " : ""), "");
     return true;
   }
   if (unlikely(is_trg_event_on(trg_chistics.events, TRG_EVENT_DELETE)))

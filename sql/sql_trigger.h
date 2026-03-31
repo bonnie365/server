@@ -39,6 +39,11 @@ enum trg_event_type
   TRG_EVENT_INSERT= 0,
   TRG_EVENT_UPDATE= 1,
   TRG_EVENT_DELETE= 2,
+  TRG_EVENT_CONFLICT_INSERT= 3,
+  TRG_EVENT_CONFLICT_UPDATE= 4,
+  TRG_EVENT_CONFLICT_DELETE_UPDATE= 5,
+  TRG_EVENT_CONFLICT_UPDATE_DELETE= 6,
+  TRG_EVENT_CONFLICT_DELETE_DELETE= 7,
   TRG_EVENT_MAX
 };
 
@@ -87,7 +92,10 @@ static inline bool is_subset_of_trg_events(trg_event_set trg_events_mask,
 */
 enum trg_action_time_type
 {
-  TRG_ACTION_BEFORE= 0, TRG_ACTION_AFTER= 1, TRG_ACTION_MAX
+  TRG_ACTION_BEFORE= 0,
+  TRG_ACTION_AFTER= 1,
+  TRG_ACTION_AT_CONFLICT= 2,
+  TRG_ACTION_MAX
 };
 
 enum trigger_order_type
@@ -237,6 +245,7 @@ class Table_triggers_list: public Sql_alloc
     trigger and DELETE trigger when it is called for REPLACE).
   */
   Field             **record1_field;
+  Field             **record3_field;
   /**
     During execution of trigger new_field and old_field should point to the
     array of fields representing new or old version of row correspondingly
@@ -244,6 +253,7 @@ class Table_triggers_list: public Sql_alloc
   */
   Field             **new_field;
   Field             **old_field;
+  Field             **org_field; // Step 1: Pointer for ORG access
 
   /* TABLE instance for which this triggers list object was created */
   TABLE *trigger_table;
@@ -300,7 +310,7 @@ public:
 
   Table_triggers_list(TABLE *table_arg)
     :record0_field(0), extra_null_bitmap(0), extra_null_bitmap_init(0),
-    record1_field(0), trigger_table(table_arg),
+    record1_field(0), record3_field(0), trigger_table(table_arg),
     m_has_unparseable_trigger(false), count(0)
   {
     bzero((char *) triggers, sizeof(triggers));
@@ -313,11 +323,15 @@ public:
   bool drop_trigger(THD *thd, TABLE_LIST *table,
                     LEX_CSTRING *sp_name,
                     String *stmt_query, DDL_LOG_STATE *ddl_log_state);
+  /**
+     Action to be taken by the handler/caller after trigger execution.
+   */
   bool process_triggers(THD *thd, trg_event_type event,
                         trg_action_time_type time_type,
                         bool old_row_is_record1,
                         bool *skip_row_indicator,
-                        List<Item> *fields_in_update_stmt= nullptr);
+                        List<Item> *fields_in_update_stmt= nullptr,
+			bool *cdr_error_indicator= nullptr);
   void empty_lists();
   bool create_lists_needed_for_files(MEM_ROOT *root);
   bool save_trigger_file(THD *thd, const LEX_CSTRING *db, const LEX_CSTRING *table_name);
@@ -369,6 +383,16 @@ public:
   {
     return (has_triggers(TRG_EVENT_DELETE,TRG_ACTION_BEFORE) ||
             has_triggers(TRG_EVENT_DELETE,TRG_ACTION_AFTER));
+  }
+
+  bool has_cdr_triggers()
+  {
+    return
+     has_triggers(TRG_EVENT_CONFLICT_INSERT, TRG_ACTION_AT_CONFLICT) ||
+     has_triggers(TRG_EVENT_CONFLICT_UPDATE, TRG_ACTION_AT_CONFLICT) ||
+     has_triggers(TRG_EVENT_CONFLICT_DELETE_UPDATE, TRG_ACTION_AT_CONFLICT) ||
+     has_triggers(TRG_EVENT_CONFLICT_DELETE_DELETE, TRG_ACTION_AT_CONFLICT) ||
+     has_triggers(TRG_EVENT_CONFLICT_UPDATE_DELETE, TRG_ACTION_AT_CONFLICT);
   }
 
   bool match_updatable_columns(List<Item> *fields);

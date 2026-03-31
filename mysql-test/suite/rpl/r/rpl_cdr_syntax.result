@@ -1,0 +1,17 @@
+CREATE TABLE t1 (a INT PRIMARY KEY, b INT);
+# ================================================================
+# Demonstrate
+# 1. ORG can't be assigned in CDR
+# 2. ORG does not exist in INSERT CDR
+# 3. OLD does not exist in _DELETE CDRs.
+# ================================================================
+CREATE TRIGGER trg1 FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW SET NEW.b = NEW.a + OLD.a + ORG.a;
+ERROR HY000: There is no ORG row in on INSERT_INSERT trigger
+CREATE TRIGGER trg1 FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW SET ORG.b = NEW.a;
+ERROR HY000: Updating of ORG  row is not allowed in trigger
+CREATE TRIGGER trg1 FOR CONFLICT UPDATE_DELETE ON t1 FOR EACH ROW SET NEW.b = NEW.a + OLD.a + ORG.a;
+ERROR HY000: There is no OLD row in on UPDATE_DELETE trigger
+CREATE TRIGGER trg1 FOR CONFLICT DELETE_DELETE ON t1 FOR EACH ROW SET NEW.b = NEW.a + OLD.a + ORG.a;
+ERROR HY000: There is no OLD row in on DELETE_DELETE trigger
+# Cleanup
+DROP TABLE t1;

@@ -11570,9 +11570,12 @@ bool Item_trigger_field::fix_fields(THD *thd, Item **items)
         return TRUE;
     }
 #endif // NO_EMBEDDED_ACCESS_CHECKS
-
-    field= (row_version == OLD_ROW) ? triggers->old_field[field_idx] :
-                                      triggers->new_field[field_idx];
+    // -----V parse time (this is Table_triggers_list::create_trigger
+    if (row_version == ORG_ROW)
+      field= triggers->org_field[field_idx];
+    else
+      field= (row_version == OLD_ROW) ? triggers->old_field[field_idx] :
+					triggers->new_field[field_idx];
     set_field(field);
     check_new_old_qulifiers_comform_with_trg_event(thd);
     base_flags|= item_base_t::FIXED;

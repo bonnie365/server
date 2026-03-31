@@ -1695,6 +1695,7 @@ struct st_trg_chistics: public st_trg_execution_order
 {
   enum trg_action_time_type action_time;
   trg_event_set events;
+  bool is_conflict; // New flag to track FOR CONFLICT timing
 
   const char *ordering_clause_begin;
   const char *ordering_clause_end;
@@ -4475,7 +4476,7 @@ public:
   bool is_trigger_new_or_old_reference(const LEX_CSTRING *name) const;
 
   Item *create_and_link_Item_trigger_field(THD *thd, const LEX_CSTRING *name,
-                                           bool new_row);
+                                           bool new_row, bool org_row= false);
   // For syntax with colon, e.g. :NEW.a  or :OLD.a
   Item *make_item_colon_ident_ident(THD *thd,
                                     const Lex_ident_cli_st *a,

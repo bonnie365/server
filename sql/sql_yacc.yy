@@ -507,6 +507,7 @@ bool my_yyoverflow(short **a, YYSTYPE **b, size_t *yystacksize);
 %token  <kwd> CHANGE
 %token  <kwd> CHAR_SYM                      /* SQL-2003-R */
 %token  <kwd> CHECK_SYM                     /* SQL-2003-R */
+%token  <kwd> CONFLICT_SYM
 %token  <kwd> COLLATE_SYM                   /* SQL-2003-R */
 %token  <kwd> CONDITION_SYM                 /* SQL-2003-R, SQL-2008-R */
 %token  <kwd> CONSTRAINT                    /* SQL-2003-R */
@@ -535,8 +536,10 @@ bool my_yyoverflow(short **a, YYSTYPE **b, size_t *yystacksize);
 %token  <kwd> DECLARE_MARIADB_SYM           /* SQL-2003-R */
 %token  <kwd> DECLARE_ORACLE_SYM            /* Oracle-R   */
 %token  <kwd> DEFAULT                       /* SQL-2003-R */
+%token  <kwd> DELETE_DELETE_SYM
 %token  <kwd> DELETE_DOMAIN_ID_SYM
 %token  <kwd> DELETE_SYM                    /* SQL-2003-R */
+%token  <kwd> DELETE_UPDATE_SYM
 %token  <kwd> DENSE_RANK_SYM
 %token  <kwd> DESCRIBE                      /* SQL-2003-R */
 %token  <kwd> DESC                          /* SQL-2003-N */
@@ -586,6 +589,7 @@ bool my_yyoverflow(short **a, YYSTYPE **b, size_t *yystacksize);
 %token  <kwd> INOUT_SYM                     /* SQL-2003-R */
 %token  <kwd> INSENSITIVE_SYM               /* SQL-2003-R */
 %token  <kwd> INSERT                        /* SQL-2003-R */
+%token  <kwd> INSERT_INSERT_SYM
 %token  <kwd> IN_SYM                        /* SQL-2003-R */
 %token  <kwd> INTERSECT_SYM                 /* SQL-2003-R */
 %token  <kwd> INTERVAL_SYM                  /* SQL-2003-R */
@@ -730,6 +734,8 @@ bool my_yyoverflow(short **a, YYSTYPE **b, size_t *yystacksize);
 %token  <kwd> UNLOCK_SYM
 %token  <kwd> UNSIGNED
 %token  <kwd> UPDATE_SYM                    /* SQL-2003-R */
+%token  <kwd> UPDATE_DELETE_SYM
+%token  <kwd> UPDATE_UPDATE_SYM
 %token  <kwd> USAGE                         /* SQL-2003-N */
 %token  <kwd> USE_SYM
 %token  <kwd> USING                         /* SQL-2003-R */
@@ -4863,20 +4869,76 @@ trg_action_time:
             { Lex->trg_chistics.action_time= TRG_ACTION_BEFORE; }
           | AFTER_SYM
             { Lex->trg_chistics.action_time= TRG_ACTION_AFTER; }
+	  | FOR_SYM CONFLICT_SYM
+            {
+              Lex->trg_chistics.action_time= TRG_ACTION_AT_CONFLICT;
+              Lex->trg_chistics.is_conflict= true;
+            }
           ;
 
 trg_event:
-            INSERT
-            { Lex->trg_chistics.events|= trg2bit(TRG_EVENT_INSERT); }
-          | UPDATE_SYM
-            { Lex->trg_chistics.events|= trg2bit(TRG_EVENT_UPDATE); }
-          | DELETE_SYM
-            { Lex->trg_chistics.events|= trg2bit(TRG_EVENT_DELETE); }
-          ;
+          INSERT
+          {
+            if (unlikely(Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_NOT_SUPPORTED_YET, MYF(0), "FOR CONFLICT INSERT"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_INSERT);
+          }
+        | UPDATE_SYM
+          {
+            if (unlikely(Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_NOT_SUPPORTED_YET, MYF(0), "FOR CONFLICT UPDATE"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_UPDATE);
+          }
+        | DELETE_SYM
+          {
+            if (unlikely(Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_NOT_SUPPORTED_YET, MYF(0), "FOR CONFLICT DELETE"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_DELETE);
+          }
+        ;
 
-trg_events:
+trg_event_union:
             trg_event
           | trg_events OR_SYM trg_event
+          ;
+
+
+cdr_trg_event:
+          INSERT_INSERT_SYM
+          {
+            if (unlikely(!Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_SYNTAX_ERROR, MYF(0), "INSERT-INSERT"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_CONFLICT_INSERT);
+          }
+        | UPDATE_UPDATE_SYM
+          {
+            if (unlikely(!Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_SYNTAX_ERROR, MYF(0), "UPDATE-UPDATE"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_CONFLICT_UPDATE);
+          }
+        | DELETE_DELETE_SYM
+          {
+            if (unlikely(!Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_SYNTAX_ERROR, MYF(0), "DELETE-DELETE"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_CONFLICT_DELETE_DELETE);
+          }
+        | DELETE_UPDATE_SYM
+          {
+            if (unlikely(!Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_SYNTAX_ERROR, MYF(0), "DELETE-UPDATE"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_CONFLICT_DELETE_UPDATE);
+          }
+        | UPDATE_DELETE_SYM
+          {
+            if (unlikely(!Lex->trg_chistics.is_conflict))
+              my_yyabort_error((ER_SYNTAX_ERROR, MYF(0), "UPDATE-DELETE"));
+            Lex->trg_chistics.events|= trg2bit(TRG_EVENT_CONFLICT_UPDATE_DELETE);
+          }
+        ;
+
+trg_events:
+            cdr_trg_event
+          | trg_event_union
           ;
 
 create_body:
@@ -16889,6 +16951,7 @@ keyword_func_sp_var_and_label:
         | COMPACT_SYM
         | COMPLETION_SYM
         | CONCURRENT
+        | CONFLICT_SYM
         | CONNECTION_SYM
         | CONSISTENT_SYM
         | CONSTRAINT_CATALOG_SYM
@@ -16910,6 +16973,8 @@ keyword_func_sp_var_and_label:
         | DATABASE
         | DEFINER_SYM
         | DELAY_KEY_WRITE_SYM
+        | DELETE_DELETE_SYM
+        | DELETE_UPDATE_SYM
         | DES_KEY_FILE
         | DIAGNOSTICS_SYM
         | DISCARD
@@ -16966,6 +17031,7 @@ keyword_func_sp_var_and_label:
         | ISOLATION
         | ISOPEN_SYM
         | ISSUER_SYM
+        | INSERT_INSERT_SYM
         | INSERT_METHOD
         | INVISIBLE_SYM
         | JSON_TABLE_SYM
@@ -17146,6 +17212,8 @@ keyword_func_sp_var_and_label:
         | UNDEFINED_SYM
         | UNKNOWN_SYM
         | UNTIL_SYM
+        | UPDATE_DELETE_SYM
+        | UPDATE_UPDATE_SYM
         | USE_FRM
         | VARIABLES
         | VERSIONING_SYM
@@ -18966,6 +19034,9 @@ trigger_follows_precedes_clause:
           |
             trigger_action_order ident_or_text
             {
+              if (unlikely(Lex->trg_chistics.is_conflict))
+                my_yyabort_error((ER_NOT_SUPPORTED_YET, MYF(0),
+                                 "FOLLOWS/PRECEDES for conflict triggers"));
               $$.ordering_clause= $1;
               $$.anchor_trigger_name= $2;
             }

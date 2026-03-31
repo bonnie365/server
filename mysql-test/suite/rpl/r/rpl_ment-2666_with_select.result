@@ -1,0 +1,41 @@
+include/master-slave.inc
+[connection master]
+connection slave;
+STOP SLAVE;
+set @sav_slave_run_triggers_for_rbr = @@global.slave_run_triggers_for_rbr;
+SET @@global.slave_run_triggers_for_rbr = YES;
+START SLAVE;
+connection master;
+CREATE TABLE t (pk INT PRIMARY KEY, val INT) ENGINE=InnoDB;
+INSERT INTO t VALUES (1, 50);
+connection slave;
+connection slave;
+CREATE TRIGGER trg FOR CONFLICT UPDATE_UPDATE ON t FOR EACH ROW
+BEGIN
+SIGNAL SQLSTATE '02TRG';
+END|
+UPDATE t SET val = 999 WHERE pk = 1;
+SELECT val FROM t WHERE pk = 1;
+val
+999
+connection master;
+UPDATE t SET val = 100 WHERE pk = 1;
+include/save_master_pos.inc
+connection slave;
+include/wait_for_slave_param.inc [Relay_Master_Log_File]
+include/wait_for_slave_param.inc [Exec_Master_Log_Pos]
+SELECT @@SERVER_ID;
+@@SERVER_ID
+2
+SELECT val FROM t WHERE pk = 1;
+val
+999
+SELECT val FROM t WHERE pk = 1;
+val
+999
+DROP TRIGGER trg;
+connection master;
+DROP TABLE t;
+connection slave;
+set @@global.slave_run_triggers_for_rbr = @sav_slave_run_triggers_for_rbr;
+include/rpl_end.inc

@@ -7840,7 +7840,7 @@ static bool store_trigger(THD *thd, Trigger *trigger, TABLE *table,
   table->field[0]->store(STRING_WITH_LEN("def"), cs);
   table->field[1]->store(db_name->str, db_name->length, cs);
   table->field[2]->store(trigger->name.str, trigger->name.length, cs);
-  DBUG_ASSERT(trigger->events < trg2bit(TRG_EVENT_MAX));
+  DBUG_ASSERT(trigger->events < (1 << TRG_EVENT_MAX));
   table->field[3]->store(trg_event_type_names[trigger->events].str,
                          trg_event_type_names[trigger->events].length, cs);
   table->field[4]->store(STRING_WITH_LEN("def"), cs);

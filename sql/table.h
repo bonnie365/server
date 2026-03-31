@@ -1457,7 +1457,7 @@ public:
 
   THD	*in_use;                        /* Which thread uses this */
 
-  uchar *record[3];			/* Pointer to records */
+  uchar *record[4];			/* Pointer to records */
   uchar *write_row_record;		/* Used as optimisation in
 					   THD::write_row */
   uchar *insert_values;                  /* used by INSERT ... UPDATE */

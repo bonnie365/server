@@ -1,0 +1,304 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+# MENT-2033 CDR triggers.
+# This is a smoke test to process all the conflicts defined (see the MENT)
+# and all possible resolutions.
+# todo: add more (to case 5) the user error resolutions and the system error out.
+#
+# To activate CDR triggers use SET @@global.slave_run_triggers_for_rbr= YES.
+# The user level error e.g due to trigger's busuiness logics is set via
+#      SIGNAL SQLSTATE '51CDR'  SET MYSQL_ERRNO = ...
+# To skip the failed event altogether and keep the slave applier alive use
+#      SIGNAL SQLSTATE '02TRG';
+#
+
+--echo # ================================================================
+--echo # PROLOGUE
+--echo # ================================================================
+connection slave;
+--source include/stop_slave.inc
+--let $save_slave_parallel_mode = `select @@global.slave_parallel_mode`
+set @@global.slave_parallel_mode = CONSERVATIVE;
+--source include/start_slave.inc
+
+connection master;
+create table t1 (a int primary key, b int unique, c char(255)) engine=innodb;
+create table t2 (a int,             b int unique, c char(255)) engine=innodb;
+
+sync_slave_with_master;
+call mtr.add_suppression("Can.t find record in 't1'");
+call mtr.add_suppression("Slave: The row is skipped by a trigger implementation");
+call mtr.add_suppression("Slave: At line .+ in test.cdr_del_del");
+call mtr.add_suppression("Slave: Unhandled user-defined exception condition");
+
+
+connection slave;
+SET @save_slave_exec_mode= @@slave_exec_mode;
+SET @save_slave_run_triggers_for_rbr= @@global.slave_run_triggers_for_rbr;
+SET @@global.slave_run_triggers_for_rbr= YES;
+
+--echo # ================================================================
+--echo # 1. INSERT-INSERT Conflict
+--echo # ================================================================
+--echo # Master inserts, Slave already has the row.
+--echo # Resolutions:
+--echo #   - End normally: table runs ha_update_row(OLD, NEW)
+--echo #   - SIGNAL 02TRG: table not modified (keeps OLD)
+
+connection slave;
+DELIMITER //;
+CREATE TRIGGER cdr_ins_ins FOR CONFLICT INSERT_INSERT ON t1
+FOR EACH ROW
+BEGIN
+    IF NEW.a = 10 THEN
+        -- Resolution 1: End normally (NEW defines what will be in the table)
+        SET NEW.c = 'ins_ins: updated to NEW';
+	INSERT INTO t2 VALUES (NEW.a, 1, "INSERT_INSERT on t1");
+    ELSEIF NEW.a = 11 THEN
+        -- Resolution 2: Signal 02TRG (table not modified)
+        SIGNAL SQLSTATE '02TRG';
+    END IF;
+END//
+DELIMITER ;//
+
+--echo # Setup Slave data to cause conflict
+INSERT INTO t1 VALUES (10, 10, 'slave_old'), (11, 11, 'slave_old');
+
+connection master;
+--echo # Create conflict from Master
+INSERT INTO t1 VALUES (10, 10, 'master_new'), (11, 11, 'master_new');
+SELECT * FROM t1;
+
+sync_slave_with_master;
+
+--echo # Verify INSERT-INSERT resolutions
+--echo # Expect: a=10 -> 'ins_ins: updated to NEW', a=11 -> 'slave_old'
+SELECT * FROM t1 WHERE a IN (10, 11) ORDER BY a;
+DROP TRIGGER cdr_ins_ins;
+
+
+--echo # ================================================================
+--echo # 2. UPDATE-DELETE Conflict
+--echo # ================================================================
+--echo # Master updates, Slave has no row (deleted).
+--echo # Resolutions:
+--echo #   - End normally: table runs ha_write_row(NEW)
+--echo #   - SIGNAL 02TRG: table not modified (row remains absent)
+
+connection master;
+INSERT INTO t1 VALUES (20, 20, 'master_orig'), (21, 21, 'master_orig');
+sync_slave_with_master;
+
+connection slave;
+--echo # Setup Slave data (delete rows to cause conflict)
+DELETE FROM t1 WHERE a IN (20, 21);
+
+DELIMITER //;
+CREATE TRIGGER cdr_upd_del FOR CONFLICT UPDATE_DELETE ON t1
+FOR EACH ROW
+BEGIN
+    IF NEW.a = 20 THEN
+        -- Resolution 1: End normally (writes NEW)
+	SET NEW.b = ORG.b + 1000;
+        SET NEW.c = 'upd_del: inserted NEW';
+	INSERT INTO t2 VALUES (NEW.a, 2, "UPDATE_DELETE on t1");
+    ELSEIF NEW.a = 21 THEN
+        -- Resolution 2: Signal 02TRG (table not modified)
+        SIGNAL SQLSTATE '02TRG';
+    END IF;
+END//
+DELIMITER ;//
+
+connection master;
+--echo # Create conflict from Master
+UPDATE t1 SET c = 'master_new' WHERE a IN (20, 21);
+SELECT * FROM t1;
+
+sync_slave_with_master;
+
+--echo # Verify UPDATE-DELETE resolutions
+--echo # Expect: a=20 -> 'upd_del: inserted NEW', a=21 -> (missing)
+SELECT * FROM t1 WHERE a IN (20, 21) ORDER BY a;
+DROP TRIGGER cdr_upd_del;
+
+
+--echo # ================================================================
+--echo # 3. DELETE-UPDATE Conflict
+--echo # ================================================================
+--echo # Master deletes, Slave has updated row.
+--echo # Resolutions:
+--echo #   - End normally: table runs ha_delete_row(OLD)
+--echo #   - SIGNAL 02TRG: table not modified (keeps OLD)
+--echo #   - Assign to NEW: table runs ha_update_row(OLD, NEW)
+
+connection master;
+INSERT INTO t1 VALUES (30, 30, 'master_orig'), (31, 31, 'master_orig'), (32, 32, 'master_orig');
+sync_slave_with_master;
+
+connection slave;
+--echo # Setup Slave data (update rows to cause conflict)
+UPDATE t1 SET c = 'slave_updated' WHERE a IN (30, 31, 32);
+
+DELIMITER //;
+CREATE TRIGGER cdr_del_upd FOR CONFLICT DELETE_UPDATE ON t1
+FOR EACH ROW
+BEGIN
+    IF NEW.a IS NOT NULL THEN
+       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 9002;
+    END IF;
+    IF OLD.a = 30 THEN
+        -- Resolution 1: End normally with no NEW assignment (deletes OLD)
+        BEGIN END;
+    ELSEIF OLD.a = 31 THEN
+        -- Resolution 2: Signal 02TRG (table not modified)
+        SIGNAL SQLSTATE '02TRG';
+    ELSEIF OLD.a = 32 THEN
+        -- Resolution 3: Assign to NEW (updates OLD to NEW)
+        -- Setting the PK makes it non-null, signaling ha_update_row instead of delete
+        SET NEW.a = OLD.a; 
+        SET NEW.b = OLD.b;
+        SET NEW.c = 'del_upd: updated to NEW';
+	INSERT INTO t2 VALUES (NEW.a, 3, "DELETE_UPDATE on t1");
+    END IF;
+END//
+DELIMITER ;//
+
+connection master;
+--echo # Create conflict from Master
+DELETE FROM t1 WHERE a IN (30, 31, 32);
+SELECT * FROM t1;
+
+sync_slave_with_master;
+
+--echo # Verify DELETE-UPDATE resolutions
+--echo # Expect: a=30 -> (missing), a=31 -> 'slave_updated', a=32 -> 'del_upd: updated to NEW'
+SELECT * FROM t1 WHERE a IN (30, 31, 32) ORDER BY a;
+DROP TRIGGER cdr_del_upd;
+
+--echo # ================================================================
+--echo # 4. UPDATE-UPDATE Conflict
+--echo # ================================================================
+--echo # Master updates, Slave has row but values differ.
+--echo # Resolutions:
+--echo #   - End normally: table runs ha_update_row(OLD, NEW)
+--echo #   - SIGNAL 02TRG: table not modified (keeps OLD)
+
+connection master;
+INSERT INTO t1 VALUES (40, 40, 'master_orig'), (41, 41, 'master_orig');
+sync_slave_with_master;
+
+connection slave;
+--echo # Setup Slave data (modify rows to cause conflict)
+UPDATE t1 SET c = 'slave_updated' WHERE a IN (40, 41);
+
+DELIMITER //;
+CREATE TRIGGER cdr_upd_upd FOR CONFLICT UPDATE_UPDATE ON t1
+FOR EACH ROW
+BEGIN
+    IF NEW.a = 40 THEN
+        -- Resolution 1: End normally (updates OLD to NEW)
+        SET NEW.c = 'upd_upd: updated to NEW';
+	INSERT INTO t2 VALUES (NEW.a, 4, "UPDATE_UPDATE on t1");
+    ELSEIF NEW.a = 41 THEN
+        -- Resolution 2: Signal 02TRG (table not modified)
+        SIGNAL SQLSTATE '02TRG';
+    END IF;
+END//
+DELIMITER ;//
+
+connection master;
+--echo # Create conflict from Master
+UPDATE t1 SET c = 'master_new' WHERE a IN (40, 41);
+
+sync_slave_with_master;
+
+--echo # Verify UPDATE-UPDATE resolutions
+--echo # Expect: a=40 -> 'upd_upd: updated to NEW', a=41 -> 'slave_updated'
+SELECT * FROM t1 WHERE a IN (40, 41) ORDER BY a;
+DROP TRIGGER cdr_upd_upd;
+
+--echo # ================================================================
+--echo # 5. DELETE-DELETE Conflict
+--echo # ================================================================
+--echo # Master deletes, Slave has no row.
+--echo # Handled by TRG_EVENT_CONFLICT_DELETE_DELETE (OLD.PK is NULL).
+--echo # Resolutions:
+--echo #   - End normally: table runs ha_delete_row(OLD) [No-op since missing]
+--echo #   - SIGNAL 02TRG: table not modified [No-op since missing]
+--echo #   - Assign to NEW: table runs ha_update_row(OLD, NEW) -> insert logic
+--echo # Note: We use ORG to identify the row because OLD is NULL/missing.
+
+connection master;
+INSERT INTO t1 VALUES (50, 50, 'master_orig'), (51, 51, 'master_orig'), (52, 52, 'master_orig'), (53, 53, 'master_orig');
+sync_slave_with_master;
+
+connection slave;
+--echo # Setup Slave data (delete rows to cause conflict)
+DELETE FROM t1 WHERE a IN (50, 51, 52, 53);
+
+DELIMITER //;
+CREATE TRIGGER cdr_del_del FOR CONFLICT DELETE_DELETE ON t1
+FOR EACH ROW
+BEGIN
+    IF NEW.a IS NOT NULL THEN
+       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 9002;
+    END IF;
+    IF ORG.a = 50 THEN
+        -- Resolution 1: End normally
+        BEGIN END;
+    ELSEIF ORG.a = 51 THEN
+        -- Resolution 2: Signal 02TRG
+        SIGNAL SQLSTATE '02TRG';
+    ELSEIF ORG.a = 52 THEN
+        -- Resolution 3: Assign to NEW
+        -- Setting the PK triggers the engine to write/update the row
+        SET NEW.a = ORG.a;
+        SET NEW.b = ORG.b;
+        SET NEW.c = 'del_del: assigned to NEW';
+	INSERT INTO t2 VALUES (NEW.a, 5, "DELETE_DELETE on t1");
+    ELSEIF ORG.a = 53 THEN
+        -- 51CDR -> Slave stops with error
+        SIGNAL SQLSTATE '51CDR' SET MYSQL_ERRNO = 9001;
+    END IF;
+END//
+DELIMITER ;//
+
+connection master;
+--echo # Create conflict from Master
+DELETE FROM t1 WHERE a IN (50, 51, 52, 53);
+
+connection slave;
+--let $slave_sql_errno= 9001
+--source include/wait_for_slave_sql_error.inc
+
+INSERT INTO t1 VALUES (53, 53, "to compensate error");
+--source include/start_slave.inc
+
+connection master;
+sync_slave_with_master;
+
+--echo # Verify DELETE-DELETE resolutions
+--echo # Expect: a=50 -> (missing), a=51 -> (missing), a=52 -> 'del_del: assigned to NEW', a=53 -> (missing)
+SELECT * FROM t1 WHERE a IN (50, 51, 52) ORDER BY a;
+DROP TRIGGER cdr_del_del;
+
+--echo # Total effect on external tables:
+SELECT * FROM t2;
+
+--echo # ================================================================
+--echo # EPILOGUE
+--echo # ================================================================
+connection slave;
+SET @@global.slave_exec_mode = @save_slave_exec_mode;
+SET @@global.slave_run_triggers_for_rbr = @save_slave_run_triggers_for_rbr;
+source include/stop_slave.inc;
+--eval set @@global.slave_parallel_mode = $save_slave_parallel_mode
+source include/start_slave.inc;
+
+connection master;
+drop table t1,t2;
+sync_slave_with_master;
+
+--source include/rpl_end.inc

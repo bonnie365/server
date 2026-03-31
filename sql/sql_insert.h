@@ -86,13 +86,13 @@ class Write_record
   int restore_on_error();
 
   bool is_fatal_error(int error);
-  int prepare_handle_duplicate(int error);
   int locate_dup_record();
 
   int replace_row(ha_rows *inserted, ha_rows *deleted);
   int insert_on_duplicate_update(ha_rows *inserted, ha_rows *updated);
   int single_insert(ha_rows *inserted);
 public:
+  int prepare_handle_duplicate(int error);
 
   /**
     @param thd  thread context

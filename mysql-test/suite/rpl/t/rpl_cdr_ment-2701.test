@@ -1,0 +1,54 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+--connection slave
+--source include/stop_slave.inc
+let $slave_run_triggers_for_rbr = `select @@global.slave_run_triggers_for_rbr`;
+SET @@global.slave_run_triggers_for_rbr = YES;
+call mtr.add_suppression("Can.t find record in 't1'");
+--source include/start_slave.inc
+
+--connection master
+# MENT-2701 No primary key, no unique key only a plain non-unique secondary index.
+# Observe no crashes,
+CREATE TABLE t1 (a INT, b INT, c VARCHAR(64)) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1, 1, 'orig');
+--sync_slave_with_master
+
+--connection slave
+DELIMITER |;
+CREATE TRIGGER cdr_du FOR CONFLICT DELETE_UPDATE ON t1 FOR EACH ROW
+BEGIN
+  SET NEW.a = ORG.a;
+  SET NEW.c = CONCAT(ORG.c, ':merged');
+END|
+DELIMITER ;|
+
+# Corrupt the local state
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 999, c = 'slave' WHERE a = 1;
+SET sql_log_bin = 1;
+
+--connection master
+DELETE FROM t1 WHERE a = 1;
+
+--connection slave
+let $slave_sql_errno= 1032;
+source include/wait_for_slave_sql_error.inc;
+
+SELECT * FROM t1;
+# Restore local state to constent one
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 1, c = 'orig' WHERE a = 1;
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+
+
+# cleanup
+--connection master
+DROP TABLE t1;
+--connection slave
+--eval set @@global.slave_run_triggers_for_rbr = $slave_run_triggers_for_rbr
+
+--source include/rpl_end.inc

@@ -4588,7 +4588,8 @@ enum open_frm_error open_table_from_share(THD *thd, TABLE_SHARE *share,
     if (share->versioned || share->period.name)
       records++;
   }
-
+  /* Allocate space for ORG of replication CDR */
+  records++;
   if (records == 0)
   {
     /* We are probably in hard repair, and the buffers should not be used */
@@ -4601,7 +4602,7 @@ enum open_frm_error open_table_from_share(THD *thd, TABLE_SHARE *share,
       goto err;                                   /* purecov: inspected */
   }
 
-  for (i= 0; i < 3;)
+  for (i= 0; i < (uint) array_elements(outparam->record);)
   {
     outparam->record[i]= record;
     if (++i < records)

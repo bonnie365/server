@@ -1,0 +1,22 @@
+CREATE TABLE t1 (a INT PRIMARY KEY, b INT);
+
+--echo # ================================================================
+--echo # Demonstrate
+--echo # 1. ORG can't be assigned in CDR
+--echo # 2. ORG does not exist in INSERT CDR
+--echo # 3. OLD does not exist in _DELETE CDRs.
+--echo # ================================================================
+
+--error ER_TRG_NO_SUCH_ROW_IN_TRG
+CREATE TRIGGER trg1 FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW SET NEW.b = NEW.a + OLD.a + ORG.a;
+--error ER_TRG_CANT_CHANGE_ROW
+CREATE TRIGGER trg1 FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW SET ORG.b = NEW.a;
+
+--error ER_TRG_NO_SUCH_ROW_IN_TRG
+CREATE TRIGGER trg1 FOR CONFLICT UPDATE_DELETE ON t1 FOR EACH ROW SET NEW.b = NEW.a + OLD.a + ORG.a;
+
+--error ER_TRG_NO_SUCH_ROW_IN_TRG
+CREATE TRIGGER trg1 FOR CONFLICT DELETE_DELETE ON t1 FOR EACH ROW SET NEW.b = NEW.a + OLD.a + ORG.a;
+
+--echo # Cleanup
+DROP TABLE t1;

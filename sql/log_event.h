@@ -4960,6 +4960,8 @@ public:
     return (slave_run_triggers_for_rbr && !master_had_triggers) ||
             slave_run_triggers_for_rbr == SLAVE_RUN_TRIGGERS_FOR_RBR_ENFORCE;
   }
+  virtual bool is_cdr_conflict(int err, rpl_group_info *rgi,
+			       trg_event_type *trg_type);
 #endif
 
 protected:
@@ -5079,7 +5081,7 @@ protected:
   int find_key(const rpl_group_info *); // Find a best key to use in find_row()
   uint find_key_parts(const KEY *key) const;
   bool use_pk_position() const;
-  int find_row(rpl_group_info *);
+  int find_row(rpl_group_info *, bool);
   int update_sequence();
 
   // Unpack the current row into m_table->record[0], but with
@@ -5103,7 +5105,8 @@ protected:
                         &m_curr_row_end, m_rows_end);
   }
   bool process_triggers(trg_event_type event, trg_action_time_type time_type,
-                        bool old_row_is_record1, bool *skip_row_indicator);
+                        bool old_row_is_record1, bool *skip_row_indicator,
+			bool *cdr_error_indicator= NULL);
 
   /**
     Helper function to check whether there is an auto increment
@@ -5226,6 +5229,8 @@ public:
     *rows += m_row_count;
   }
   int incomplete_record_callback(rpl_group_info *rgi);
+  bool is_cdr_conflict(int err, rpl_group_info *rgi,
+			       trg_event_type *trg_type) override;
 #endif
 
 private:
@@ -5316,6 +5321,8 @@ public:
 
 #if defined(MYSQL_SERVER) && defined(HAVE_REPLICATION)
   uint8 get_trg_event_map() const override;
+  bool is_cdr_conflict(int err, rpl_group_info *rgi,
+		       trg_event_type *trg_type) override;
 #endif
 
 protected:
@@ -5406,6 +5413,8 @@ public:
   {
     *rows -= m_row_count;
   }
+  bool is_cdr_conflict(int err, rpl_group_info *rgi,
+		       trg_event_type *trg_type) override;
 #endif
 
 protected:
