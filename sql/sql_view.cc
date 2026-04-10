@@ -843,7 +843,7 @@ static void make_view_filename(LEX_CSTRING *dir, char *dir_buff,
 }
 
 /* number of required parameters for making view */
-static const int required_view_parameters= 16;
+static const int required_view_parameters= 17;
 
 /*
   table of VIEW .frm field descriptors
@@ -1567,8 +1567,8 @@ bool mysql_make_view(THD *thd, TABLE_SHARE *share, TABLE_LIST *view_table_alias,
 
     lex_start(thd);
 
-    if (table->is_view_in_aliases_in_WHERE_mode())
-      lex->nm_resolve_mode= NMRESOLVE_ALIAS;
+    if (view_table_alias->is_view_in_aliases_in_WHERE_mode())
+      view_query_lex->nm_resolve_mode= NMRESOLVE_ALIAS;
 
     view_query_lex->stmt_lex= parent_query_lex;
 

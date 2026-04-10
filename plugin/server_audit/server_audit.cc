@@ -2357,37 +2357,6 @@ static void update_file_buffer_size(MYSQL_THD, st_mysql_sys_var *, void *,
 }
 
 
-static void update_file_buffer_size(MYSQL_THD thd  __attribute__((unused)),
-              struct st_mysql_sys_var *var  __attribute__((unused)),
-              void *var_ptr  __attribute__((unused)), const void *save)
-{
-  file_buffer_size= *(unsigned int *) save;
-
-  error_header();
-  fprintf(stderr, "Log file buffer size was changed to '%d'.\n", file_buffer_size);
-
-  if (!logging || output_type != OUTPUT_FILE)
-    return;
-
-  ADD_ATOMIC(internal_stop_logging, 1);
-  if (!maria_55_started || !debug_server_started)
-    mysql_prlock_wrlock(&lock_operations);
-
-  if (logger_resize_buffer(logfile, file_buffer_size))
-  {
-    stop_logging();
-    error_header();
-    fprintf(stderr, "Buffer resize failed. Logging was disabled..\n");
-    CLIENT_ERROR(1, "Buffer resize failed. Logging was disabled.",
-                 MYF(ME_WARNING));
-  }
-
-  if (!maria_55_started || !debug_server_started)
-    mysql_prlock_unlock(&lock_operations);
-  ADD_ATOMIC(internal_stop_logging, -1);
-}
-
-
 static int check_users(void *save, struct st_mysql_value *value,
                        size_t s, const char *name)
 {

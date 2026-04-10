@@ -699,7 +699,7 @@ Wsrep_tls_service::server_handshake(wsrep::tls_stream* stream)
                                       opt_ssl_ca, opt_ssl_capath,
                                       opt_ssl_cipher, &error,
                                       opt_ssl_crl, opt_ssl_crlpath,
-                                      tls_version);
+                                      tls_version, get_ssl_passphrase());
     if (error != SSL_INITERR_NOERROR)
     {
       WSREP_WARN("SSL init error: %s", sslGetErrString(error));

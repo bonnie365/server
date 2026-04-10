@@ -690,6 +690,7 @@ static void* process_apply_nbo(void *args_ptr)
   /* Make private copy of the data, buffer from provider is not guaranteed
      to stay valid when the applier continues in apply_nbo_begin(). */
   wsrep::mutable_buffer data;
+  wsrep::mutable_buffer unused;
   data.push_back(static_cast<const char*>(args->data.ptr()),
                  static_cast<const char*>(args->data.ptr()) + args->data.size());
   THD *thd= args->thd;
@@ -743,7 +744,7 @@ static void* process_apply_nbo(void *args_ptr)
   }
 
   apply_err= wsrep_apply_events(thd, thd->wsrep_rgi->rli,
-                                data.data(), true);
+                                {data.data(), data.size()}, unused, false);
   if (apply_err || wsrep_thd_has_ignored_error(thd))
   {
     wsrep_thd_set_ignored_error(thd, false);
@@ -1056,7 +1057,7 @@ int Wsrep_replayer_service::apply_write_set(const wsrep::ws_meta& ws_meta,
     }
   }
   ret= ret || wsrep_apply_events(m_thd, m_rli, data, err, true);
-  thd->close_temporary_tables();
+  m_thd->close_temporary_tables();
   if (!ret && !wsrep::commits_transaction(ws_meta.flags()))
   {
     m_thd->wsrep_cs().fragment_applied(ws_meta.seqno());

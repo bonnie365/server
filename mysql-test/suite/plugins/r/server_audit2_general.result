@@ -40,6 +40,7 @@ connect(localhost,no_such_user,,mysql,MASTER_PORT,MASTER_SOCKET);
 connect  con1,localhost,no_such_user,,mysql;
 ERROR 28000: Access denied for user 'no_such_user'@'localhost' (using password: NO)
 connection default;
+change_user root,,;
 CREATE DATABASE d1;
 CREATE TABLE d1.t1 (id int);
 INSERT INTO d1.t1 VALUES (1);
@@ -76,6 +77,7 @@ connect(localhost,no_such_user,,mysql,MASTER_PORT,MASTER_SOCKET);
 connect  con1,localhost,no_such_user,,mysql;
 ERROR 28000: Access denied for user 'no_such_user'@'localhost' (using password: NO)
 connection default;
+change_user root,,;
 CREATE DATABASE d1;
 CREATE TABLE d1.t1 (id int);
 INSERT INTO d1.t1 VALUES (1);
@@ -112,6 +114,7 @@ connect(localhost,no_such_user,,mysql,MASTER_PORT,MASTER_SOCKET);
 connect  con1,localhost,no_such_user,,mysql;
 ERROR 28000: Access denied for user 'no_such_user'@'localhost' (using password: NO)
 connection default;
+change_user root,,;
 CREATE DATABASE d1;
 CREATE TABLE d1.t1 (id int);
 INSERT INTO d1.t1 VALUES (1);
@@ -149,6 +152,7 @@ connect(localhost,no_such_user,,mysql,MASTER_PORT,MASTER_SOCKET);
 connect  con1,localhost,no_such_user,,mysql;
 ERROR 28000: Access denied for user 'no_such_user'@'localhost' (using password: NO)
 connection default;
+change_user root,,;
 CREATE DATABASE d1;
 CREATE TABLE d1.t1 (id int);
 INSERT INTO d1.t1 VALUES (1);

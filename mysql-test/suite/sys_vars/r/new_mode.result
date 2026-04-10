@@ -1,11 +1,11 @@
 SET @global_start_value = @@global.new_mode;
 SELECT @global_start_value;
 @global_start_value
-FIX_DISK_TMPTABLE_COSTS
+
 SET @session_start_value = @@session.new_mode;
 SELECT @session_start_value;
 @session_start_value
-FIX_DISK_TMPTABLE_COSTS
+
 SET @@global.new_mode = "FIX_DISK_TMPTABLE_COSTS";
 Warnings:
 Warning	4200	The setting 'new_mode=FIX_DISK_TMPTABLE_COSTS' is ignored. It only exists for compatibility with old installations and will be removed in a future release
@@ -14,14 +14,14 @@ SELECT @@global.new_mode;
 
 SELECT @@session.new_mode;
 @@session.new_mode
-FIX_DISK_TMPTABLE_COSTS
+
 SET @@global.new_mode = DEFAULT;
 SELECT @@global.new_mode;
 @@global.new_mode
-FIX_DISK_TMPTABLE_COSTS
+
 SELECT @@session.new_mode;
 @@session.new_mode
-FIX_DISK_TMPTABLE_COSTS
+
 SET @@session.new_mode = "FIX_DISK_TMPTABLE_COSTS,TEST_WARNING1";
 Warnings:
 Warning	4200	The setting 'new_mode=FIX_DISK_TMPTABLE_COSTS' is ignored. It only exists for compatibility with old installations and will be removed in a future release
@@ -64,8 +64,8 @@ ERROR 42000: Variable 'new_mode' can't be set to the value of 'OFF'
 SET @@global.new_mode = @global_start_value;
 SELECT @@global.new_mode;
 @@global.new_mode
-FIX_DISK_TMPTABLE_COSTS
+
 SET @@session.new_mode = @session_start_value;
 SELECT @@session.new_mode;
 @@session.new_mode
-FIX_DISK_TMPTABLE_COSTS
+

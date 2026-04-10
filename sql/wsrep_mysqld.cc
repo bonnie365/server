@@ -2410,6 +2410,7 @@ int wsrep_to_buf_helper(
     if (seqno)
     {
       Gtid_log_event gtid_event(thd, seqno, domain_id, true,
+                                Log_event::EVENT_NO_CACHE,
                                 LOG_EVENT_SUPPRESS_USE_F, true, 0,
                                 false, false);
       gtid_event.server_id= server_id;
