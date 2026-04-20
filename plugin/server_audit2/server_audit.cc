@@ -223,6 +223,8 @@ struct connection_info
   unsigned int host_len;
   const char *ip;
   unsigned int ip_len;
+  char tls_version[64];
+  int tls_version_length;
   MYSQL_CONST_LEX_STRING db, table;
   MYSQL_CONST_LEX_STRING new_db, new_table;
   const char *query;
@@ -2185,6 +2187,17 @@ static int log_proxy(MYSQL_THD thd,
   return writeln_and_lock(message, csize);
 }
 
+static size_t create_tls_obj(const struct mysql_event_connection *ev, char *obj_str, size_t len) {
+  size_t obj_len;
+
+  obj_len= 0;
+  memset(obj_str, 0, len);
+  if (ev->tls_version_length > 0) {
+    obj_len= my_snprintf(obj_str, len,
+      "%.*s", ev->tls_version_length, ev->tls_version);
+  }
+  return obj_len;
+}
 
 static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
                           const struct mysql_event_connection *event,
@@ -2194,6 +2207,8 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
   time_t ctime;
   size_t csize;
   char message[1024];
+  size_t obj_len;
+  char tls_obj[32];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2202,8 +2217,13 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
                     cn->host, cn->host_len,
                     cn->ip, cn->ip_len,
                     event->thread_id, 0, type);
-  csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-    ",%.*s,%s,%d", (int)cn->db.length, cn->db.str, qwe_string, event->status);
+  obj_len= create_tls_obj(event, tls_obj, sizeof(tls_obj));
+  csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+    ",%.*s,%s,%d,%.*s",
+    (int)cn->db.length, cn->db.str,
+    qwe_string,
+    event->status,
+    (int)obj_len, tls_obj);
   return writeln_and_lock(message, csize);
 }
 
@@ -2214,6 +2234,8 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
   time_t ctime;
   size_t csize;
   char message[1024];
+  char tls_obj[32];
+  size_t obj_len;
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2222,8 +2244,10 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
                     event->host, event->host_length,
                     event->ip, event->ip_length,
                     event->thread_id, 0, type);
+  obj_len= create_tls_obj(event, tls_obj, sizeof(tls_obj));
   csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-    ",%.*s,,%d", (int)event->database.length, event->database.str, event->status);
+   ",%.*s,,%d,%.*s", (int) event->database.length,event->database.str,
+    event->status, (int) obj_len, tls_obj);
   return writeln_and_lock(message, csize);
 }
 

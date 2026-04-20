@@ -183,16 +183,16 @@ TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,rotate_size=1000000,0
 TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_rotations=9,0
 TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,logging=ON,0
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'set global server_audit_logging=on',0
-TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0
-TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0
+TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0,
+TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0,
+TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID
-TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0
+TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0
+TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0,
+TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE DATABASE d1',0
 TIME,HOSTNAME,root,localhost,ID,ID,CREATE,d1,t1,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',0
@@ -253,16 +253,16 @@ TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,,reload_filters=ON,0
 TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,,reload_filters=ON,0
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',0
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',0
-TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0
-TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0
+TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0,
+TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0,
+TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SELECT 1',0
-TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID
-TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0
+TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SELECT 1',0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0
+TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0,
+TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE DATABASE d1',0
 TIME,HOSTNAME,root,localhost,ID,ID,CREATE,d1,t1,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',0
@@ -322,11 +322,11 @@ TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_filter
 TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_users,
 TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'root\',\'with_user\')',0
 TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,,reload_filters=ON,0
-TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0
-TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0
-TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID
-TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0
+TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0,
+TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0,
+TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0,
+TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0,
+TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0,
+TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0,
