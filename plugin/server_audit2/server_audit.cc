@@ -243,6 +243,7 @@ struct connection_info
     written into the file with this flush.
   */
   int sync_statement;
+  unsigned int port;
 };
 
 static void setc(const char *v, const char **sv, unsigned int *v_len)
@@ -2051,13 +2052,14 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                       const char *username, unsigned int username_len,
                       const char *host, unsigned int host_len,
                       const char *userip, unsigned int userip_len,
-                      unsigned int connection_id, long long query_id,
-                      const char *operation)
+                      unsigned int connection_id, unsigned int port,
+                      long long query_id, const char *operation)
 {
   struct tm tm_time;
   char curr_timestamp[MAX_TIMESTAMP_LEN+1];
   LEX_STRING res= {curr_timestamp, 0};
   MYSQL_TIME local_TIME;
+  char port_str[16];
 
   memset(curr_timestamp, 0, sizeof(curr_timestamp));
 
@@ -2067,12 +2069,22 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
     host= userip;
   }
 
+  if (port == 0)
+  {
+    strncpy(port_str, "unavailable", sizeof(port_str) - 1);
+    port_str[sizeof(port_str) - 1] = '\0'; 
+  }
+  else
+  {
+    my_snprintf(port_str, sizeof(port_str), "%u", port);
+  }
+
   if (output_type == OUTPUT_SYSLOG)
     return my_snprintf(message, message_len,
-        "%.*s,%.*s,%.*s,%d,%lld,%s",
+         "%.*s,%.*s,%.*s:%s,%d,%lld,%s",
         serverhost_len, serverhost,
         username_len, username,
-        host_len, host,
+        host_len, host, port_str,
         connection_id, query_id, operation);
 
   (void) localtime_r(ts, &tm_time);
@@ -2086,11 +2098,11 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                 0, &res, sizeof(curr_timestamp));
 
   return my_snprintf(message, message_len,
-    "%s,%.*s,%.*s,%.*s,%d,%lld,%s",
+    "%s,%.*s,%.*s,%.*s:%s,%d,%lld,%s",
     res.str,
     serverhost_len, serverhost,
     username_len, username,
-    host_len, host,
+    host_len, host, port_str,
     connection_id, query_id, operation);
 }
 
@@ -2139,7 +2151,7 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
 
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
                     servhost, servhost_len, user, (uint) strlen(user),
-                    host, (uint) strlen(host), ip, (uint) strlen(ip), id, 0,
+                    host, (uint) strlen(host), ip, (uint) strlen(ip), id, 0, 0,
                     "AUDIT_CONFIG");
 
   csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
@@ -2178,7 +2190,8 @@ static int log_proxy(MYSQL_THD thd,
                     cn->user, cn->user_len,
                     cn->host, cn->host_len,
                     cn->ip, cn->ip_len,
-                    event->thread_id, 0, "PROXY_CONNECT");
+                    cn->thread_id, cn->port,
+                    0, "PROXY_CONNECT");
   csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
     ",%.*s,`%.*s`@`%.*s`,%d", (int)cn->db.length, cn->db.str,
                      (int)proxy_user_len, proxy_user,
@@ -2216,7 +2229,7 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
                     cn->user, cn->user_len,
                     cn->host, cn->host_len,
                     cn->ip, cn->ip_len,
-                    event->thread_id, 0, type);
+                    cn->thread_id, cn->port, 0, type);
   obj_len= create_tls_obj(event, tls_obj, sizeof(tls_obj));
   csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
     ",%.*s,%s,%d,%.*s",
@@ -2243,7 +2256,7 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
                     event->user, event->user_length,
                     event->host, event->host_length,
                     event->ip, event->ip_length,
-                    event->thread_id, 0, type);
+                    event->thread_id, event->port, 0, type);
   obj_len= create_tls_obj(event, tls_obj, sizeof(tls_obj));
   csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
    ",%.*s,,%d,%.*s", (int) event->database.length,event->database.str,
@@ -2499,7 +2512,7 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
                     cn->user, cn->user_len,
                     cn->host, cn->host_len,
                     cn->ip, cn->ip_len,
-                    cn->thread_id, cn->query_id, "QUERY");
+                    cn->thread_id, cn->port, cn->query_id, "QUERY");
 
   csize+= my_snprintf(message+csize, message_size - 1 - csize,
       ",%.*s,\'", (int) cn->db.length, cn->db.str);
@@ -2587,7 +2600,7 @@ static int log_table(MYSQL_THD thd, struct connection_info *cn, const char *type
                     cn->user, cn->user_len,
                     cn->host, cn->host_len,
                     cn->ip, cn->ip_len,
-                    cn->thread_id, cn->query_id, type);
+                    cn->thread_id, cn->port, cn->query_id, type);
   csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
                       ",%.*s,%.*s,",
                       (int)cn->db.length, cn->db.str,
@@ -2607,7 +2620,8 @@ static int log_rename(MYSQL_THD thd, struct connection_info *cn,
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
                     servhost, servhost_len,
                     cn->user, cn->user_len, cn->host, cn->host_len, cn->ip, cn->ip_len,
-                    event->thread_id, cn->query_id, "RENAME");
+                    event->thread_id, event->port, 
+                    cn->query_id, "RENAME");
   csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
             ",%.*s,%.*s|%.*s.%.*s,",
                          (int)event->database.length, event->database.str,
@@ -2649,6 +2663,7 @@ static void auditing(MYSQL_THD thd, unsigned int event_class, const void *ev)
   {
     const struct mysql_event_general *event = (const struct mysql_event_general *) ev;
 
+    cn->port= event->port;
     /*
       Only one subclass is logged.
     */
@@ -2705,6 +2720,7 @@ static void auditing(MYSQL_THD thd, unsigned int event_class, const void *ev)
     cn->read_only= event->read_only;
     cn->query_id= event->query_id;
     cn->thread_id= event->thread_id;
+    cn->port= event->port;
 
     if (do_filter(cn))
     {
@@ -2740,6 +2756,8 @@ static void auditing(MYSQL_THD thd, unsigned int event_class, const void *ev)
     cn->db= event->database;
     cn->user= event->user;
     cn->user_len= event->user_length;
+    cn->port= event->port;
+  
     if (!cn->user)
     {
       cn->user= "";

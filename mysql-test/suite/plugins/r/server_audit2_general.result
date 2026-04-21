@@ -178,155 +178,155 @@ Warnings:
 Warning	1620	Plugin is busy and will be uninstalled on shutdown
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_path=server_audit.log,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,rotate_size=1000000,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_rotations=9,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,logging=ON,0
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'set global server_audit_logging=on',0
-TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0,
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0,
-TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0,
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE DATABASE d1',0
-TIME,HOSTNAME,root,localhost,ID,ID,CREATE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,table_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,column_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,index_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',0
-TIME,HOSTNAME,root,localhost,ID,ID,READ,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SELECT * from d1.t1',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'DELETE FROM d1.t1',0
-TIME,HOSTNAME,root,localhost,ID,ID,ALTER,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'ALTER TABLE d1.t1 ADD COLUMN (id2 int)',0
-TIME,HOSTNAME,root,localhost,ID,ID,RENAME,d1,t1|d1.t2,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,table_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,column_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,index_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'RENAME TABLE d1.t1 to d1.t2',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,table_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,column_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,index_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,DROP,d1,t2,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'DROP TABLE d1.t2',0
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,proc,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proc,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,event,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'DROP DATABASE d1',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE USER u1 IDENTIFIED BY *****',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'GRANT ALL ON *.* TO u1 IDENTIFIED BY *****',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'drop user u1',0
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'select * from test.t_doesnt_exist',ID
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'syntax_error_query',ID
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_filters,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_filters VALUES (\'default\',\'{"logging" : "off"}\')',0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,,reload_filters=ON,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,,reload_filters=ON,0
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',0
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',0
-TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0,
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0,
-TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SELECT 1',0
-TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SELECT 1',0
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0,
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE DATABASE d1',0
-TIME,HOSTNAME,root,localhost,ID,ID,CREATE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,table_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,column_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,index_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',0
-TIME,HOSTNAME,root,localhost,ID,ID,READ,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SELECT * from d1.t1',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'DELETE FROM d1.t1',0
-TIME,HOSTNAME,root,localhost,ID,ID,ALTER,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,READ,d1,t1,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'ALTER TABLE d1.t1 ADD COLUMN (id2 int)',0
-TIME,HOSTNAME,root,localhost,ID,ID,RENAME,d1,t1|d1.t2,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,table_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,column_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,index_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'RENAME TABLE d1.t1 to d1.t2',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,table_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,column_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,index_stats,
-TIME,HOSTNAME,root,localhost,ID,ID,DROP,d1,t2,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'DROP TABLE d1.t2',0
-TIME,HOSTNAME,root,localhost,ID,ID,READ,mysql,proc,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proc,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,event,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'DROP DATABASE d1',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'CREATE USER u1 IDENTIFIED BY *****',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'GRANT ALL ON *.* TO u1 IDENTIFIED BY *****',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'drop user u1',0
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'select * from test.t_doesnt_exist',ID
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'syntax_error_query',ID
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_filters,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_filters VALUES (\'with_user\',\'{"connect_event" : "ALL"}\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_users,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'root\',\'with_user\')',0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,,reload_filters=ON,0
-TIME,HOSTNAME,root,localhost,ID,0,CONNECT,mysql,,0,
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,mysql,,0,
-TIME,HOSTNAME,root,localhost,ID,0,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,root,localhost,ID,0,DISCONNECT,,,0,
-TIME,HOSTNAME,no_such_user,localhost,ID,0,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,no_such_user,localhost,ID,0,DISCONNECT,,,0,
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER,,`root`,0,
-TIME,HOSTNAME,root,localhost,ID,0,CHANGE_USER_DONE,,,0,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_path=server_audit.log,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,rotate_size=1000000,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_rotations=9,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,logging=ON,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'set global server_audit_logging=on',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CHANGE_USER,,`root`,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CHANGE_USER_DONE,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE DATABASE d1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CREATE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,table_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,column_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,index_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT * from d1.t1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DELETE FROM d1.t1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,ALTER,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'ALTER TABLE d1.t1 ADD COLUMN (id2 int)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,RENAME,d1,t1|d1.t2,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,table_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,column_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,index_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'RENAME TABLE d1.t1 to d1.t2',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,table_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,column_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,index_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DROP,d1,t2,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP TABLE d1.t2',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,proc,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proc,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,event,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP DATABASE d1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE USER u1 IDENTIFIED BY *****',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'GRANT ALL ON *.* TO u1 IDENTIFIED BY *****',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'drop user u1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'select * from test.t_doesnt_exist',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_filters,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_filters VALUES (\'default\',\'{"logging" : "off"}\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT 1',ID
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT 1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CHANGE_USER,,`root`,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CHANGE_USER_DONE,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE DATABASE d1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CREATE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,table_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,column_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,index_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT * from d1.t1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DELETE FROM d1.t1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,ALTER,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,d1,t1,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'ALTER TABLE d1.t1 ADD COLUMN (id2 int)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,RENAME,d1,t1|d1.t2,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,table_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,column_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,index_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'RENAME TABLE d1.t1 to d1.t2',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,table_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,column_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,index_stats,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DROP,d1,t2,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP TABLE d1.t2',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,proc,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proc,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,event,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP DATABASE d1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE USER u1 IDENTIFIED BY *****',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'GRANT ALL ON *.* TO u1 IDENTIFIED BY *****',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'drop user u1',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'select * from test.t_doesnt_exist',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_filters,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_filters VALUES (\'with_user\',\'{"connect_event" : "ALL"}\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_users,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'root\',\'with_user\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CHANGE_USER,,`root`,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CHANGE_USER_DONE,,,ID,

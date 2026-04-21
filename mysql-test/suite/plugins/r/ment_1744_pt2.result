@@ -23,7 +23,7 @@ server_audit_syslog_priority	LOG_INFO
 server_audit_timestamp_format	
 # replaced the timestamp and the hostname with constant values
 # Get only first 3 line from the audit log. ( It is enough to see what is logged )
-,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_path=server_audit.log,0
-,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,rotate_size=1000000,0
-,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_rotations=9,0
+,HOSTNAME,root,localhost:unavailable,ID,0,AUDIT_CONFIG,test,file_path=server_audit.log,0
+,HOSTNAME,root,localhost:unavailable,ID,0,AUDIT_CONFIG,test,rotate_size=1000000,0
+,HOSTNAME,root,localhost:unavailable,ID,0,AUDIT_CONFIG,test,file_rotations=9,0
 SET GLOBAL server_audit_logging=DEFAULT;

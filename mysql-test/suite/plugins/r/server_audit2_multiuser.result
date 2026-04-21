@@ -96,115 +96,115 @@ Warnings:
 Warning	1620	Plugin is busy and will be uninstalled on shutdown
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_path=server_audit.log,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,rotate_size=1000000,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,file_rotations=9,0
-TIME,HOSTNAME,root,localhost,ID,0,AUDIT_CONFIG,test,logging=ON,0
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'SET GLOBAL server_audit_logging=on',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_filters,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'default\',\'{}\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_filters,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'user1\',\'{"connect_event":"all","table_event":"ALL"}\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_filters,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'user2\',\'{"connect_event":"all","query_event":"DDL"}\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_filters,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'user3\',\'{"connect_event":"all","query_event":"DML"}\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_users,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'user1\',\'user1\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_users,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'user2\',\'user2\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,server_audit_users,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'user3\',\'user3\')',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'CREATE USER \'user1\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'CREATE USER \'user2\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'CREATE USER \'user3\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'GRANT all on *.* to \'user1\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'GRANT all on *.* to \'user2\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'GRANT all on *.* to \'user3\'@\'%\'',0
-TIME,HOSTNAME,user1,localhost,ID,0,CONNECT,,,0,
-TIME,HOSTNAME,user1,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,user2,localhost,ID,0,CONNECT,,,0,
-TIME,HOSTNAME,user2,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,user3,localhost,ID,0,CONNECT,,,0,
-TIME,HOSTNAME,user3,localhost,ID,ID,QUERY,test,'SELECT 1',0
-TIME,HOSTNAME,user1,localhost,ID,ID,QUERY,test,'SHOW STATUS LIKE "Server_audit_session_filter"',0
-TIME,HOSTNAME,user1,localhost,ID,0,AUDIT_CONFIG,test,reload_filters=ON,0
-TIME,HOSTNAME,user1,localhost,ID,ID,CREATE,d1,t1,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,user1,localhost,ID,ID,READ,mysql,table_stats,
-TIME,HOSTNAME,user1,localhost,ID,ID,READ,mysql,column_stats,
-TIME,HOSTNAME,user1,localhost,ID,ID,READ,mysql,index_stats,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,d1,t1,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,mysql,table_stats,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,mysql,column_stats,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,mysql,index_stats,
-TIME,HOSTNAME,user1,localhost,ID,ID,DROP,d1,t1,
-TIME,HOSTNAME,user1,localhost,ID,ID,READ,mysql,proc,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,mysql,proc,
-TIME,HOSTNAME,user1,localhost,ID,ID,WRITE,mysql,event,
-TIME,HOSTNAME,user2,localhost,ID,0,AUDIT_CONFIG,test,reload_filters=ON,0
-TIME,HOSTNAME,user2,localhost,ID,ID,QUERY,test,'CREATE DATABASE d1',0
-TIME,HOSTNAME,user2,localhost,ID,ID,QUERY,test,'CREATE TABLE d1.t1 (id int)',0
-TIME,HOSTNAME,user2,localhost,ID,ID,QUERY,test,'DROP TABLE d1.t1',0
-TIME,HOSTNAME,user2,localhost,ID,ID,QUERY,test,'DROP DATABASE d1',0
-TIME,HOSTNAME,user3,localhost,ID,0,AUDIT_CONFIG,test,reload_filters=ON,0
-TIME,HOSTNAME,user3,localhost,ID,ID,QUERY,test,'INSERT INTO d1.t1 VALUES (1)',0
-TIME,HOSTNAME,user3,localhost,ID,ID,QUERY,test,'UPDATE d1.t1 SET id=2',0
-TIME,HOSTNAME,user3,localhost,ID,ID,QUERY,test,'DELETE FROM d1.t1',0
-TIME,HOSTNAME,user1,localhost,ID,0,DISCONNECT,test,,0,
-TIME,HOSTNAME,user2,localhost,ID,0,DISCONNECT,test,,0,
-TIME,HOSTNAME,user3,localhost,ID,0,DISCONNECT,test,,0,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'DROP USER \'user1\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'DROP USER \'user2\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,db,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,tables_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,columns_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,procs_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,proxies_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,roles_mapping,
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,global_priv,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'DROP USER \'user3\'@\'%\'',0
-TIME,HOSTNAME,root,localhost,ID,ID,WRITE,mysql,plugin,
-TIME,HOSTNAME,root,localhost,ID,ID,QUERY,test,'uninstall plugin server_audit',0
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_path=server_audit.log,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,rotate_size=1000000,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_rotations=9,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,logging=ON,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SET GLOBAL server_audit_logging=on',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_filters,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'default\',\'{}\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_filters,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'user1\',\'{"connect_event":"all","table_event":"ALL"}\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_filters,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'user2\',\'{"connect_event":"all","query_event":"DDL"}\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_filters,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_filters VALUES (\'user3\',\'{"connect_event":"all","query_event":"DML"}\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_users,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'user1\',\'user1\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_users,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'user2\',\'user2\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_users,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'user3\',\'user3\')',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'CREATE USER \'user1\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'CREATE USER \'user2\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'CREATE USER \'user3\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'GRANT all on *.* to \'user1\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'GRANT all on *.* to \'user2\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'GRANT all on *.* to \'user3\'@\'%\'',ID
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,QUERY,test,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,CREATE,d1,t1,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,READ,mysql,table_stats,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,READ,mysql,column_stats,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,READ,mysql,index_stats,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,d1,t1,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,table_stats,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,column_stats,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,index_stats,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,DROP,d1,t1,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,READ,mysql,proc,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,proc,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,event,
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'CREATE DATABASE d1',ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'CREATE TABLE d1.t1 (id int)',ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'DROP TABLE d1.t1',ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'DROP DATABASE d1',ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO d1.t1 VALUES (1)',ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'UPDATE d1.t1 SET id=2',ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'DELETE FROM d1.t1',ID
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,DISCONNECT,test,,ID,
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,DISCONNECT,test,,ID,
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,DISCONNECT,test,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'DROP USER \'user1\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'DROP USER \'user2\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'DROP USER \'user3\'@\'%\'',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,plugin,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'uninstall plugin server_audit',ID
