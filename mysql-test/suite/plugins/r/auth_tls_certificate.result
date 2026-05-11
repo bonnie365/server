@@ -1,0 +1,31 @@
+#
+# Positive test: user created with REQUIRE SUBJECT matching the
+# client certificate can authenticate successfully.
+#
+CREATE USER ssl_user@localhost IDENTIFIED WITH tls_certificate REQUIRE SUBJECT '/C=FI/ST=Helsinki/L=Helsinki/O=MariaDB/CN=client';
+# Connection must succeed with the matching client certificate.
+CURRENT_USER()
+ssl_user@localhost
+#
+# Account has REQUIRE SUBJECT that does not match
+# the presented certificate - server rejects.
+#
+CREATE USER ssl_user_bad_subject@localhost IDENTIFIED WITH tls_certificate
+REQUIRE SUBJECT '/C=FI/ST=Helsinki/L=Helsinki/O=MariaDB/CN=nobody';
+ERROR 1698 (28000): Access denied for user 'ssl_user_bad_subject'@'localhost'
+#
+# Connecting without a client certificate
+#
+ERROR 1698 (28000): Access denied for user 'ssl_user'@'localhost'
+#
+# Connecting without SSL
+#
+ERROR 1698 (28000): Access denied for user 'ssl_user'@'localhost'
+#
+# Account created without REQUIRE SUBJECT - plugin rejects
+#
+CREATE USER ssl_user_no_subject@localhost IDENTIFIED WITH tls_certificate;
+ERROR 1698 (28000): Access denied for user 'ssl_user_no_subject'@'localhost'
+DROP USER ssl_user@localhost;
+DROP USER ssl_user_bad_subject@localhost;
+DROP USER ssl_user_no_subject@localhost;

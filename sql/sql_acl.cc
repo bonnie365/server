@@ -15880,6 +15880,19 @@ static int old_password_get_salt(const char *hash, size_t hash_length,
   return 0;
 }
 
+/**
+  Used exclusively for the auth_tls_certificate plugin.
+
+  Returns true if the ACL_USER resolved for this connection has a non-empty
+  REQUIRE SUBJECT clause, which the auth_tls_certificate plugin uses to verify that
+  certificate-subject pinning is always in effect for accounts that use it.
+*/
+bool acl_user_has_require_subject(MYSQL_PLUGIN_VIO *vio)
+{
+  const ACL_USER *acl_user= ((MPVIO_EXT *) vio)->acl_user;
+  return acl_user && acl_user->x509_subject && acl_user->x509_subject[0];
+}
+
 static struct st_mysql_auth native_password_handler=
 {
   MYSQL_AUTHENTICATION_INTERFACE_VERSION,

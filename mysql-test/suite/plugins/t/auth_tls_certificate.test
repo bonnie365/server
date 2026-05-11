@@ -1,0 +1,70 @@
+--source include/have_ssl_communication.inc
+--source include/not_embedded.inc
+
+#
+# Verify that the auth_ssl plugin is built in.
+#
+if (`SELECT COUNT(*) = 0 FROM information_schema.plugins
+     WHERE plugin_name = 'tls_certificate' AND plugin_status = 'ACTIVE'`)
+{
+  --skip Needs the tls_certificate plugin
+}
+
+# The client certificate shipped with the test suite has subject:
+#   /C=FI/ST=Helsinki/L=Helsinki/O=MariaDB/CN=client
+let $client_subject=/C=FI/ST=Helsinki/L=Helsinki/O=MariaDB/CN=client;
+
+# Shorthand for the cert/key files used in --exec $MYSQL invocations.
+let $ssl_ca=$MYSQL_TEST_DIR/std_data/cacert.pem;
+let $ssl_cert=$MYSQL_TEST_DIR/std_data/client-cert.pem;
+let $ssl_key=$MYSQL_TEST_DIR/std_data/client-key.pem;
+
+--echo #
+--echo # Positive test: user created with REQUIRE SUBJECT matching the
+--echo # client certificate can authenticate successfully.
+--echo #
+
+eval CREATE USER ssl_user@localhost IDENTIFIED WITH tls_certificate REQUIRE SUBJECT '$client_subject';
+
+--echo # Connection must succeed with the matching client certificate.
+--exec $MYSQL -u ssl_user --ssl-ca=$ssl_ca --ssl-cert=$ssl_cert --ssl-key=$ssl_key -e "SELECT CURRENT_USER()" 2>&1
+
+--echo #
+--echo # Account has REQUIRE SUBJECT that does not match
+--echo # the presented certificate - server rejects.
+--echo #
+
+CREATE USER ssl_user_bad_subject@localhost IDENTIFIED WITH tls_certificate
+ REQUIRE SUBJECT '/C=FI/ST=Helsinki/L=Helsinki/O=MariaDB/CN=nobody';
+
+--error 1
+--exec $MYSQL -u ssl_user_bad_subject --ssl-ca=$ssl_ca --ssl-cert=$ssl_cert --ssl-key=$ssl_key -e "SELECT CURRENT_USER()" 2>&1
+
+--echo #
+--echo # Connecting without a client certificate
+--echo #
+
+--error 1
+--exec $MYSQL -u ssl_user --ssl-ca=$ssl_ca -e "SELECT CURRENT_USER()" 2>&1
+
+--echo #
+--echo # Connecting without SSL
+--echo #
+
+--error 1
+--exec $MYSQL -u ssl_user --skip-ssl -e "SELECT CURRENT_USER()" 2>&1
+
+--echo #
+--echo # Account created without REQUIRE SUBJECT - plugin rejects
+--echo #
+
+CREATE USER ssl_user_no_subject@localhost IDENTIFIED WITH tls_certificate;
+
+--error 1
+--exec $MYSQL -u ssl_user_no_subject --ssl-ca=$ssl_ca --ssl-cert=$ssl_cert --ssl-key=$ssl_key -e "SELECT CURRENT_USER()" 2>&1
+
+# Cleanup
+
+DROP USER ssl_user@localhost;
+DROP USER ssl_user_bad_subject@localhost;
+DROP USER ssl_user_no_subject@localhost;
