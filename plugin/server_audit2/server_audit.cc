@@ -123,6 +123,12 @@ enum filter_cond_func
   COND_LOGGING
 };
 
+enum log_format
+{
+  LOG_FORMAT_CSV= 0,
+ LOG_FORMAT_JSON
+};
+static ulong log_format;
 
 struct table_filter_item
 {
@@ -416,6 +422,20 @@ static MYSQL_SYSVAR_ENUM(syslog_priority, syslog_priority, PLUGIN_VAR_RQCMDARG,
        " The default is LOG_INFO", 0, update_syslog_priority, 6/*LOG_INFO*/,
        &syslog_priority_typelib);
 
+static const char *log_format_names[]=
+{
+  "CSV",
+  "JSON",
+  0
+};
+static TYPELIB log_format_typelib= CREATE_TYPELIB_FOR(log_format_names);
+
+static MYSQL_SYSVAR_ENUM(log_format, log_format,
+       PLUGIN_VAR_RQCMDARG,
+     "Audit log format with possible values CSV or JSON",
+       NULL, NULL,
+       LOG_FORMAT_CSV,
+       &log_format_typelib);
 
 static struct st_mysql_sys_var* vars[] = {
     MYSQL_SYSVAR(output_type),
@@ -436,6 +456,7 @@ static struct st_mysql_sys_var* vars[] = {
     MYSQL_SYSVAR(loc_info),
     MYSQL_SYSVAR(load_on_error),
     MYSQL_SYSVAR(timestamp_format),
+    MYSQL_SYSVAR(log_format),
     NULL
 };
 
@@ -2097,13 +2118,34 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
   get_time_info(0, ts_format, strlen(ts_format), &local_TIME,
                 0, &res, sizeof(curr_timestamp));
 
-  return my_snprintf(message, message_len,
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    return my_snprintf( message, message_len,
+      "{\"timestamp\":\"%s\","
+      "\"serverhost\":\"%s\","
+     "\"username\":\"%s\","
+      "\"host\":\"%s\","
+      "\"connection_id\":%u,"
+      "\"query_id\":%lld,"
+      "\"operation\":\"%s\"}",
+      curr_timestamp,
+      serverhost ? serverhost : "",
+      username ? username : "",
+      host ? host : "",
+      connection_id,
+      query_id,
+      operation ? operation : "");
+  }
+  else
+  {
+    return my_snprintf(message, message_len,
     "%s,%.*s,%.*s,%.*s:%s,%d,%lld,%s",
     res.str,
     serverhost_len, serverhost,
     username_len, username,
     host_len, host, port_str,
     connection_id, query_id, operation);
+  }
 }
 
 
@@ -2154,9 +2196,23 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
                     host, (uint) strlen(host), ip, (uint) strlen(ip), id, 0, 0,
                     "AUDIT_CONFIG");
 
-  csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    if (csize > 0 && message[csize - 1] == '}')
+      csize--;
+ 
+    csize += my_snprintf(message + csize, sizeof(message) - 1- csize,
+                         ",\"database\":\"%.*s\",\"%s\":\"%s\",\"status\":%d}\n",
+                         (int) db_len, db,
+                         var_name,
+                        value ? value : "",
+                         status);
+  }
+  else
+  {
+    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
     ",%.*s,%s=%s,%d\n", (int) db_len, db, var_name, value, status);
-
+  }
   return write_log(message, csize);
 }
 
@@ -2192,11 +2248,30 @@ static int log_proxy(MYSQL_THD thd,
                     cn->ip, cn->ip_len,
                     cn->thread_id, cn->port,
                     0, "PROXY_CONNECT");
-  csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-    ",%.*s,`%.*s`@`%.*s`,%d", (int)cn->db.length, cn->db.str,
-                     (int)proxy_user_len, proxy_user,
-                     (int)proxy_host_len, proxy_host,
-                     event->status);
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    if (csize > 0 && message[csize - 1] == '}')
+      csize--;
+
+    csize += my_snprintf(message + csize,
+                         sizeof(message) - 1 - csize,
+                        ",\"database\":\"%.*s\","
+                         "\"proxy_user\":\"%.*s\","
+                         "\"proxy_host\":\"%.*s\","
+                        "\"status\":%d}", // Added \n here
+                        (int) cn->db.length, cn->db.str,
+                         (int) proxy_user_len, proxy_user,
+                         (int) proxy_host_len, proxy_host,
+                         event->status);
+  }
+  else
+  {
+    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
+      ",%.*s,`%.*s`@`%.*s`,%d", (int)cn->db.length, cn->db.str,
+                       (int)proxy_user_len, proxy_user,
+                      (int)proxy_host_len, proxy_host,
+                      event->status);
+  }
   return writeln_and_lock(message, csize);
 }
 
@@ -2231,12 +2306,29 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
                     cn->ip, cn->ip_len,
                     cn->thread_id, cn->port, 0, type);
   obj_len= create_tls_obj(event, tls_obj, sizeof(tls_obj));
-  csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
-    ",%.*s,%s,%d,%.*s",
-    (int)cn->db.length, cn->db.str,
-    qwe_string,
-    event->status,
-    (int)obj_len, tls_obj);
+
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    if (csize > 0 && message[csize - 1] == '}')
+      csize--;
+
+    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                         ",\"database\":\"%.*s\","
+                         "\"info\":\"%s\","
+                         "\"status\":%d}",
+                         (int) cn->db.length, cn->db.str,
+                         qwe_string ? qwe_string : "",
+                         event->status);
+  }
+  else
+  {
+    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+      ",%.*s,%s,%d,%.*s",
+      (int)cn->db.length, cn->db.str,
+      qwe_string,
+      event->status,
+      (int)obj_len, tls_obj);
+  }
   return writeln_and_lock(message, csize);
 }
 
@@ -2258,9 +2350,26 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
                     event->ip, event->ip_length,
                     event->thread_id, event->port, 0, type);
   obj_len= create_tls_obj(event, tls_obj, sizeof(tls_obj));
-  csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-   ",%.*s,,%d,%.*s", (int) event->database.length,event->database.str,
-    event->status, (int) obj_len, tls_obj);
+
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    if (csize > 0 && message[csize - 1] == '}')
+      csize--;
+
+    csize += my_snprintf(message + csize,
+                         sizeof(message) - 1 - csize,
+                         ",\"database\":\"%.*s\","
+                         "\"status\":%d}",
+                         (int) event->database.length,
+                         event->database.str,
+                         event->status);
+  }
+  else
+  {
+    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
+     ",%.*s,,%d,%.*s", (int) event->database.length,event->database.str,
+      event->status, (int) obj_len, tls_obj);
+  }
   return writeln_and_lock(message, csize);
 }
 
@@ -2514,9 +2623,21 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
                     cn->ip, cn->ip_len,
                     cn->thread_id, cn->port, cn->query_id, "QUERY");
 
-  csize+= my_snprintf(message+csize, message_size - 1 - csize,
-      ",%.*s,\'", (int) cn->db.length, cn->db.str);
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    /* Safe overwrite of the closing brace */
+   if (csize > 0 && message[csize - 1] == '}')
+      csize--;
 
+    csize += my_snprintf(message + csize, message_size - 1 - csize,
+                         ",\"database\":\"%.*s\",\"query\":\"",
+                        (int) cn->db.length, cn->db.str);
+  }
+  else
+  {
+    csize+= my_snprintf(message+csize, message_size - 1 - csize,
+      ",%.*s,\'", (int) cn->db.length, cn->db.str);
+  }
   query_len= cn->query_len;
   if (query_log_limit > 0 && query_len > query_log_limit)
     query_len= query_log_limit;
@@ -2571,8 +2692,17 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
                                uh_buffer, uh_buffer_size); 
       break;
   }
-  csize+= my_snprintf(message+csize, message_size - 1 - csize,
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    csize += my_snprintf(message + csize, message_size - 1 - csize,
+                         "\",\"error\":%d}",
+                        cn->error_code);
+  }
+  else
+  {
+     csize+= my_snprintf(message+csize, message_size - 1 - csize,
                       "\',%d", cn->error_code);
+  }
   result= writeln_and_lock(message, csize);
 
   if (cn->sync_statement && output_type == OUTPUT_FILE && logfile)
@@ -2601,10 +2731,25 @@ static int log_table(MYSQL_THD thd, struct connection_info *cn, const char *type
                     cn->host, cn->host_len,
                     cn->ip, cn->ip_len,
                     cn->thread_id, cn->port, cn->query_id, type);
-  csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-                      ",%.*s,%.*s,",
-                      (int)cn->db.length, cn->db.str,
-                      (int)cn->table.length, cn->table.str);
+
+  if (log_format == LOG_FORMAT_JSON)
+ {
+    if (csize > 0 && message[csize-1] == '}')
+      csize--;
+
+    csize += my_snprintf(message + csize, sizeof(message) - 1- csize,
+                         ",\"database\":\"%.*s\",\"table\":\"%.*s\"}",
+                        (int)cn->db.length, cn->db.str,
+                        (int)cn->table.length, cn->table.str);
+  }
+  else
+  {
+    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
+                        ",%.*s,%.*s,",
+                        (int)cn->db.length, cn->db.str,
+                        (int)cn->table.length, cn->table.str);
+  }
+
   return writeln_and_lock(message, csize);
 }
 
@@ -2622,12 +2767,30 @@ static int log_rename(MYSQL_THD thd, struct connection_info *cn,
                     cn->user, cn->user_len, cn->host, cn->host_len, cn->ip, cn->ip_len,
                     event->thread_id, event->port, 
                     cn->query_id, "RENAME");
-  csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    if (csize > 0 && message[csize-1] == '}')
+      csize--;
+    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
+      ",\"database\":\"%.*s\","
+      "\"table\":\"%.*s\","
+      "\"new_database\":\"%.*s\","
+      "\"new_table\":\"%.*s\"}",
+      (int)event->database.length, event->database.str,
+      (int)event->table.length, event->table.str,
+      (int)event->new_database.length, event->new_database.str,
+      (int)event->new_table.length, event->new_table.str);
+  }
+  else
+  {
+    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
             ",%.*s,%.*s|%.*s.%.*s,",
                          (int)event->database.length, event->database.str,
                          (int)event->table.length, event->table.str,
                          (int)event->new_database.length, event->new_database.str,
                          (int)event->new_table.length, event->new_table.str);
+  }
+
   return writeln_and_lock(message, csize);
 }
 

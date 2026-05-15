@@ -1,0 +1,111 @@
+--source include/have_plugin_auth.inc
+--source include/not_embedded.inc
+
+if (!$SERVER_AUDIT2_SO) {
+  skip No SERVER_AUDIT2 plugin;
+}
+--disable_warnings
+CREATE TABLE IF NOT EXISTS mysql.server_audit_filters (
+    filtername char(80) COLLATE utf8_bin NOT NULL DEFAULT '',
+    rule longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'true'
+      CHECK (json_valid(rule)),
+    CONSTRAINT c_filtername UNIQUE (filtername)
+) ENGINE=Aria;
+
+CREATE TABLE IF NOT EXISTS mysql.server_audit_users (
+    host char(60) COLLATE utf8_bin NOT NULL DEFAULT '',
+    user char(80) COLLATE utf8_bin NOT NULL DEFAULT '',
+    filtername char(80) NOT NULL DEFAULT '',
+    CONSTRAINT c_host_user UNIQUE (host, user)
+) ENGINE=Aria;
+--enable_warnings
+
+install plugin server_audit soname 'server_audit2';
+
+--disable_ps2_protocol
+
+set global server_audit_file_path='server_audit.log';
+set global server_audit_output_type=file;
+set global server_audit_log_format=JSON;
+set global server_audit_logging=ON;
+
+create table t1 (id int);
+insert into t1 values (1), (2);
+select * from t1;
+drop table t1;
+
+--disable_ps_protocol
+--error ER_NO_SUCH_TABLE
+select * from does_not_exist;
+--enable_ps_protocol
+
+create database sa_db;
+create user u1 identified by 'pwd';
+grant all on sa_db.* to u1;
+alter user u1 identified by 'newpwd';
+drop user u1;
+
+delimiter $$;
+create procedure p1()
+begin
+  insert into sa_db.t1 values (1);
+end$$
+delimiter ;$$
+
+drop procedure p1;
+drop database sa_db;
+
+truncate mysql.server_audit_filters;
+truncate mysql.server_audit_users;
+
+INSERT INTO mysql.server_audit_filters VALUES
+('log_all','{}'),
+('query_ddl','{"query_event":"DDL"}'),
+('query_dml','{"query_event":"DML"}');
+
+INSERT INTO mysql.server_audit_users VALUES ('%','root','log_all');
+SET GLOBAL server_audit_reload_filters=ON;
+
+create table t2 (id int);
+insert into t2 values (1);
+select * from t2;
+drop table t2;
+
+select 1, 2;
+(select 3);
+select /* comment */ 4;
+
+set @q = 'select 5';
+prepare stmt from @q;
+execute stmt;
+deallocate prepare stmt;
+
+connect (con1,localhost,root,,test);
+connection default;
+disconnect con1;
+
+--replace_result $MASTER_MYPORT MASTER_PORT $MASTER_MYSOCK MASTER_SOCK
+--error ER_ACCESS_DENIED_ERROR
+connect (bad,localhost,no_such_user,,mysql);
+
+INSERT INTO mysql.server_audit_filters VALUES
+('f1','{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}');
+UPDATE mysql.server_audit_users SET filtername='f1' WHERE host='%' AND user='root';
+SET GLOBAL server_audit_reload_filters=ON;
+
+create table t3 (id int);
+insert into t3 values (1);
+select * from t3;
+drop table t3;
+--sleep 2
+
+let $MYSQLD_DATADIR= `SELECT @@datadir`;
+--echo # VALIDATE JSON OUTPUT
+--replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/
+
+cat_file $MYSQLD_DATADIR/server_audit.log;
+
+uninstall plugin server_audit;
+
+truncate mysql.server_audit_filters;
+truncate mysql.server_audit_users;
