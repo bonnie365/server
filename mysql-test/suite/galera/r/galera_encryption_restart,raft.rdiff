@@ -1,0 +1,29 @@
+--- galera_encryption_restart.result
++++ galera_encryption_restart,raft.reject
+@@ -7,22 +7,14 @@
+ call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
+ CREATE TABLE encryption(a INT primary key, b text) engine=innodb;
+ INSERT into encryption values (1, 'VerySecretMessage');
+-NOT FOUND /CREATE TABLE encryption\(a INT\)/ in galera.page.00000*
+-NOT FOUND /CREATE TABLE encryption\(a INT\)/ in galera.cache
+-NOT FOUND /VerySecretMessage/ in galera.page.00000*
+-NOT FOUND /VerySecretMessage/ in galera.cache
++NOT FOUND /VerySecretMessage/ in raft_log.0000*
+ connection node_2;
+-NOT FOUND /CREATE TABLE encryption\(a INT\)/ in galera.cache
+-NOT FOUND /VerySecretMessage/ in galera.page.00000*
+-NOT FOUND /VerySecretMessage/ in galera.cache
++NOT FOUND /VerySecretMessage/ in raft_log.0000*
+ # Restart node 2
+ connection node_2;
+ call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
+ INSERT INTO encryption values (2, 'VerySecretMessage2');
+-NOT FOUND /CREATE TABLE encryption\(a INT\)/ in galera.cache
+-NOT FOUND /VerySecretMessage/ in galera.page.00000*
+-NOT FOUND /VerySecretMessage/ in galera.cache
+-NOT FOUND /VerySecretMessage2/ in galera.page.00000*
+-NOT FOUND /VerySecretMessage2/ in galera.cache
++NOT FOUND /VerySecretMessage/ in raft_log.0000*
++NOT FOUND /VerySecretMessage2/ in raft_log.0000*
+ connection node_1;
+ DROP TABLE encryption;

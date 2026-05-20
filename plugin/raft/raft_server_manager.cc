@@ -28,6 +28,7 @@
 #include <signal.h>
 #include <sys/types.h>
 #include <cstring>
+#include <openssl/crypto.h> // OPENSSL_cleanse
 
 #include "mariadb.h"
 #include "my_dbug.h"
@@ -668,6 +669,158 @@ int Raft_replication_server_manager::set_variable(const std::string &variable_na
   }
 }
 
+int Raft_replication_server_manager::get_used_encryption_keys(
+    std::vector<std::pair<long long, long long>> &out)
+{
+  operation_monitor.enter();
+  SCOPE_EXIT([] { operation_monitor.leave(); });
+
+  if (!is_process_running())
+  {
+    raft::log_warn() << "Cannot query used encryption keys: Raft server "
+                        "process not running";
+    return ENOTCONN;
+  }
+
+  if (!write_to_process("GET_ENCRYPTION_KEYS\n"))
+  {
+    raft::log_warn() << "Failed to write GET_ENCRYPTION_KEYS command";
+    return EPIPE;
+  }
+
+  std::string response= read_from_process();
+  if (response.empty())
+  {
+    raft::log_warn() << "No response for GET_ENCRYPTION_KEYS";
+    return ENODATA;
+  }
+
+  if (!response.empty() && response.back() == '\n')
+    response.pop_back();
+
+  if (response.compare(0, 6, "ERROR:") == 0)
+  {
+    raft::log_warn() << "GET_ENCRYPTION_KEYS returned: " << response;
+    return EINVAL;
+  }
+
+  // Expected: 'OK: {"used_keys":[{"key_id":<int>,"key_version":<int>}, ...]}'
+  auto json_start= response.find('{');
+  if (json_start == std::string::npos)
+  {
+    raft::log_warn() << "Unexpected GET_ENCRYPTION_KEYS response: "
+                     << response;
+    return EPROTO;
+  }
+
+  out.clear();
+  try
+  {
+    craft::Ptree root;
+    std::istringstream is{response.substr(json_start)};
+    craft::read_json(is, root);
+    auto used= root.get_child_optional("used_keys");
+    if (used)
+    {
+      for (const auto &item : *used)
+      {
+        long long key_id= item.second.get<long long>("key_id");
+        long long key_version= item.second.get<long long>("key_version");
+        out.emplace_back(key_id, key_version);
+      }
+    }
+  }
+  catch (const std::exception &e)
+  {
+    raft::log_warn() << "Failed to parse GET_ENCRYPTION_KEYS JSON: "
+                     << e.what();
+    return EPROTO;
+  }
+  return 0;
+}
+
+int Raft_replication_server_manager::set_encryption_key_command(
+    long long key_id, long long key_version, const std::string &hex_key)
+{
+  operation_monitor.enter();
+  SCOPE_EXIT([] { operation_monitor.leave(); });
+
+  if (!is_process_running())
+  {
+    raft::log_warn() << "Cannot set encryption key: Raft server process not "
+                        "running";
+    return ENOTCONN;
+  }
+
+  // Build the command in a single std::string we control and can wipe. Two
+  // buffers would otherwise retain the hex key beyond our reach:
+  //   - std::ostringstream: its internal stringbuf is not reachable for
+  //     OPENSSL_cleanse, and .str() would leave yet another copy behind. So we
+  //     assemble into a reserved std::string instead (see below).
+  //   - the opstream streambuf in write_to_process(): basic_pipebuf keeps an
+  //     un-wipeable put-area, so we send via write_to_process_secure(), which
+  //     writes straight to the pipe fd.
+  // Do not log the hex key.
+  const std::string key_id_str= std::to_string(key_id);
+  const std::string key_version_str= std::to_string(key_version);
+  constexpr const char prefix[]= "SET_ENCRYPTION_KEY key=";
+  constexpr const char id_tag[]= " key_id=";
+  constexpr const char ver_tag[]= " key_version=";
+
+  std::string command_str;
+  SCOPE_EXIT([&command_str] {
+    if (!command_str.empty())
+      OPENSSL_cleanse(&command_str[0], command_str.size());
+  });
+  // Reserve up front so subsequent appends never reallocate (a realloc
+  // would copy the key into a new buffer and leave the old one un-wiped).
+  command_str.reserve((sizeof(prefix) - 1) + hex_key.size()
+                      + (sizeof(id_tag) - 1) + key_id_str.size()
+                      + (sizeof(ver_tag) - 1) + key_version_str.size()
+                      + 1 /* trailing newline */);
+  command_str.append(prefix, sizeof(prefix) - 1);
+  command_str.append(hex_key);
+  command_str.append(id_tag, sizeof(id_tag) - 1);
+  command_str.append(key_id_str);
+  command_str.append(ver_tag, sizeof(ver_tag) - 1);
+  command_str.append(key_version_str);
+  command_str.push_back('\n');
+
+  bool wrote= write_to_process_secure(command_str);
+  // Wipe the single buffer that held the hex key.
+  if (!command_str.empty())
+  {
+    OPENSSL_cleanse(&command_str[0], command_str.size());
+    command_str.clear(); // skip redundant OPENSSL_cleanse() on scope exit
+  }
+
+  if (!wrote)
+  {
+    raft::log_warn() << "Failed to write SET_ENCRYPTION_KEY command";
+    return EPIPE;
+  }
+
+  std::string response= read_from_process();
+  if (response.empty())
+  {
+    raft::log_warn() << "No response for SET_ENCRYPTION_KEY";
+    return ENODATA;
+  }
+
+  if (response.compare(0, 3, "OK:") == 0 ||
+      response.compare(0, 2, "OK") == 0)
+  {
+    raft::log_info() << "Pushed encryption key (key_id=" << key_id
+                     << ", key_version=" << key_version << ")";
+    return 0;
+  }
+
+  raft::log_warn() << "SET_ENCRYPTION_KEY (key_id=" << key_id
+                   << ", key_version=" << key_version
+                   << ") returned: " << response;
+  return EINVAL;
+}
+
 void Raft_replication_server_manager::cluster_connections_for_each(
     const std::function<bool(const Raft_cluster_connection &)> &fn)
 {
@@ -881,7 +1034,7 @@ void Raft_replication_server_manager::server_instances_for_each(
   }
 }
 
-bool Raft_replication_server_manager::start_process()
+bool Raft_replication_server_manager::start_process(const std::string &data_dir)
 {
   operation_monitor.enter();
   SCOPE_EXIT([] {
@@ -912,6 +1065,7 @@ bool Raft_replication_server_manager::start_process()
     process_info_->child= std::make_unique<boost::process::child>(
         raft_server_path.value().string(),
         "--managed",
+        std::string{"--datadir="} + data_dir,
         boost::process::std_in<*process_info_->stdin_stream,
                                boost::process::std_out> *
             process_info_->stdout_stream,
@@ -1222,7 +1376,6 @@ std::string Raft_replication_server_manager::serialize_start_params(
   oss << " listen_address=" << params.server_listen_address.to_string();
   oss << " advertised_address=" << params.advertised_address.to_string();
   oss << " local_address=" << params.local_address.to_string();
-  oss << " data_dir=" << params.data_dir;
   oss << " cluster_name=" << params.cluster_name.data();
   oss << " log_level=" << log_level_to_string(params.log_level);
   oss << " log_filter=" << params.log_filter;
@@ -1257,7 +1410,7 @@ std::string Raft_replication_server_manager::serialize_start_params(
   oss << " ssl_verify_depth=" << params.ssl_verify_depth;
   oss << " ssl_verbose=" << params.ssl_verbose;
   oss << " raft_log_durability=" << params.log_durability;
-
+  oss << " encryption_enable=" << params.encryption_enable;
   oss << " cluster_addresses=";
   for (size_t i= 0; i < params.cluster_addresses.size(); ++i)
   {
@@ -1394,6 +1547,59 @@ bool Raft_replication_server_manager::write_to_process(const std::string &data)
   }
 }
 
+// Write directly to the fd, bypassing the opstream's streambuf.
+// basic_pipebuf keeps a std::vector<char> put-area that is never zeroed and
+// is freed un-wiped, so routing key material through operator<< would leave
+// a copy behind. This path leaves no copy in our address space: the only
+// remaining transient copy is the kernel pipe buffer, drained by the child.
+//
+// Callers must ensure the opstream holds no buffered, unflushed bytes (true
+// here: every write_to_process() flushes and operations are serialized by
+// operation_monitor), otherwise this direct write would reorder ahead of them.
+bool Raft_replication_server_manager::write_to_process_secure(
+    const std::string &data)
+{
+  DBUG_ASSERT(operation_monitor.operation_in_progress);
+  if (!Raft_replication_server_manager::process_info_ ||
+      !Raft_replication_server_manager::process_info_->running ||
+      !Raft_replication_server_manager::process_info_->stdin_stream)
+  {
+    raft::log_warn() << "Process not running or stdin stream not available";
+    return false;
+  }
+
+  try
+  {
+    auto &pipe= Raft_replication_server_manager::process_info_->stdin_stream
+                    ->pipe();
+    if (!pipe.is_open())
+    {
+      raft::log_warn() << "stdin pipe not open";
+      return false;
+    }
+    size_t off= 0;
+    while (off < data.size())
+    {
+      // basic_pipe::write() retries EINTR internally and returns the number of
+      // bytes written, which may be short; loop until all bytes are consumed.
+      auto n= pipe.write(data.data() + off,
+                         static_cast<int>(data.size() - off));
+      if (n <= 0)
+      {
+        raft::log_warn() << "Short/failed write to stdin pipe";
+        return false;
+      }
+      off+= static_cast<size_t>(n);
+    }
+    return true;
+  }
+  catch (const std::exception &e)
+  {
+    raft::log_warn() << "Error writing to process: " << e.what();
+    return false;
+  }
+}
+
 std::string Raft_replication_server_manager::read_from_process()
 {
   DBUG_ASSERT(operation_monitor.operation_in_progress);
@@ -1424,9 +1630,10 @@ std::string Raft_replication_server_manager::read_from_process()
 }
 
 // Standalone wrapper functions
-bool raft_server_start_process()
+bool raft_server_start_process(const char *data_dir)
 {
-  return Raft_replication_server_manager::start_process();
+  return Raft_replication_server_manager::start_process(data_dir ? data_dir
+                                                                 : "");
 }
 
 void raft_server_stop_process() { Raft_replication_server_manager::stop_process(); }

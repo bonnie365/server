@@ -1,0 +1,14 @@
+--- galera_encryption.result
++++ galera_encryption,raft.reject
+@@ -2,9 +2,8 @@
+ connection node_1;
+ call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
+ CREATE TABLE encryption(a INT);
+-NOT FOUND /CREATE TABLE encryption\(a INT\)/ in galera.page.00000*
+-NOT FOUND /CREATE TABLE encryption\(a INT\)/ in galera.cache
++NOT FOUND /encryption\(a IN/ in raft_log.0000*
+ connection node_2;
+-FOUND 1 /CREATE TABLE encryption\(a INT\)/ in galera.cache
++FOUND 1 /encryption\(a IN/ in raft_log.0000*
+ connection node_1;
+ DROP TABLE encryption;

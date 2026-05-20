@@ -137,6 +137,7 @@ SET(RAFT_SOURCES
   raft_service.cc
   raft_state.cc
   raft_endpoints.cc
+  raft_encryption.cc
   )
 ADD_LIBRARY(raft_lib STATIC ${RAFT_SOURCES})
 TARGET_LINK_LIBRARIES(raft_lib mraft_common craft_common)

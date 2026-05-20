@@ -2,11 +2,21 @@
 # Restart test #3: start both nodes encryption enabled
 # and restart node_2 with different key file and finally
 # restart node_2 with original key file.
+#
+# Not run with the Raft Plugin: this test swaps node_2's master key file for a
+# different one that reuses the SAME key id (1) with different key bytes, then
+# swaps it back. Raft authenticates each event-log header with an HMAC over its
+# (key_id, key_version) and treats that pair as a stable identity for fixed key
+# bytes. After node_2 writes a logfile under the second key and then reverts to
+# the first, it can no longer open that logfile ("header MAC mismatch under
+# key_id=1, key_version=1") and aborts at startup. Reusing one key id for
+# different key material is therefore unsupported by design under Raft (a real
+# key rotation must use a new key id/version), so this scenario does not apply.
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 --source include/force_restart.inc
---let $raft_skip_reason = Gcache not supported by Raft Plugin
+--let $raft_skip_reason = Reusing a master key id with different key bytes is unsupported by Raft
 --source include/not_raft_plugin.inc
 
 call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");

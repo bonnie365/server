@@ -589,7 +589,4 @@ does not implement allowlist filtering at the moment.
 The following features are present in ES-Galera, but have not
 yet been implemented in Raft Plugin.
 
-- `wsrep_OSU_method=NBO`
-- XA transactions
-- Replication log encryption
 - Performance schema table `galera_group_members`

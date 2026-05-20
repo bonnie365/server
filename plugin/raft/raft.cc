@@ -29,6 +29,7 @@
 
 #include "raft_service.h"
 #include "raft_logger.h"
+#include "raft_encryption.h"
 
 #define RAFT_SERVER_MANAGER_MINIMAL
 #include "raft_server_manager.h"
@@ -773,8 +774,15 @@ static struct st_mysql_show_var raft_status_variables[]= {
 
 int raft_init(void *)
 {
-  if (!raft_server_start_process()) {
+  if (!raft_server_start_process(raft_data_dir)) {
     return 1; // Failed to start mariadb-raft-server process
+  }
+  // Push any master encryption keys the just-started server needs to open
+  // its existing logfiles, plus the current binlog key if encrypt_binlog is
+  // ON. Must happen before any BOOTSTRAP/START command is sent.
+  if (!raft_setup_encryption_keys()) {
+    raft_server_stop_process();
+    return 1;
   }
   return 0;
 }

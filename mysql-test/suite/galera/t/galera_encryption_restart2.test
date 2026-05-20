@@ -1,13 +1,30 @@
-# Galera cache encryption
-# Restart test 2: Here servers are started with encryption enabled.
-# Then node_2 is restarted with encryption disabled and finally
-# node_2 is restarted with encryption enabled.
+# Writeset cache encryption toggled across restarts
+# Restart test 2: servers start with encryption enabled. node_2 is then
+# restarted with encryption disabled (so writesets it persists while down-graded
+# are plaintext) and finally restarted with encryption enabled again.
+#
+# Galera persists writesets in the GCache (galera.cache / galera.page.*).
+# The Raft Plugin persists writesets in per-file event logs
+# (raft_log.NNNNNNNN); each logfile's body is encrypted (or not) according to
+# the encryption setting in force when that logfile was created, and the format
+# is fixed for the life of the file. A restart rotates to a fresh logfile, so
+# the encryption setting at restart takes effect immediately for newly written
+# writesets, while older logfiles keep their original format (the server can
+# still decrypt an encrypted logfile for reading even when encryption is off).
+# Hence under Raft: VerySecretMessage (written while encrypted) is never on disk
+# in clear; NotAnymoreSecret (written after node_2 restarts with encryption off)
+# lands in a plaintext logfile and IS found; AgainMoreSecret (written after the
+# re-enabling restart) is encrypted again and is not found, while the earlier
+# plaintext logfile -- and thus NotAnymoreSecret -- persists. The two providers
+# therefore expose different (but each correct) results in separate result files.
+#
+# The search target is the row payload (e.g. VerySecretMessage); see
+# galera_encryption_restart.test for why a payload fragment, not the DDL text,
+# is used under Raft.
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 --source include/force_restart.inc
---let $raft_skip_reason = Gcache not supported by Raft Plugin
---source include/not_raft_plugin.inc
 
 call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
 
@@ -22,22 +39,32 @@ call mtr.add_suppression("WSREP: GCache recovery is not supported when encryptio
 CREATE TABLE encryption(a INT primary key, b text) engine=innodb;
 INSERT into encryption values (1, 'VerySecretMessage');
 
---let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
+if ($galera_have_raft)
+{
+  --let $MYSQLD_DATADIR_1= `select @@datadir`
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/raft_log.0000*
+  --source include/search_pattern_in_file.inc
+}
+if (!$galera_have_raft)
+{
+  --let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
 
-# galera.page.xxxxxx should contain encrypted writesets
---let $MYSQLD_DATADIR_1= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
---source include/search_pattern_in_file.inc
+  # galera.page.xxxxxx should contain encrypted writesets
+  --let $MYSQLD_DATADIR_1= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= VerySecretMessage
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
+  --source include/search_pattern_in_file.inc
+}
 
 --connection node_2
 
@@ -45,18 +72,28 @@ INSERT into encryption values (1, 'VerySecretMessage');
 call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
 show variables like 'encrypt_binlog';
 
---let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
+if ($galera_have_raft)
+{
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
+}
+if (!$galera_have_raft)
+{
+  --let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
 
---let $MYSQLD_DATADIR_2= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= VerySecretMessage
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
+}
 
 --echo # Restart node 2 and disable encrypt-binlog
 
@@ -86,53 +123,81 @@ show variables like 'encrypt_binlog';
 
 INSERT INTO encryption values (2, 'NotAnymoreSecret');
 
---let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
+if ($galera_have_raft)
+{
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
 
---let $MYSQLD_DATADIR_2= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= NotAnymoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
+}
+if (!$galera_have_raft)
+{
+  --let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
 
---let SEARCH_PATTERN= VerySecretMessage
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= NotAnymoreSecret
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= NotAnymoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
+  --source include/search_pattern_in_file.inc
+
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
+}
 
 --connection node_1
 
 --echo # node_1
 
---let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
+if ($galera_have_raft)
+{
+  --let $MYSQLD_DATADIR_1= `select @@datadir`
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/raft_log.0000*
+  --source include/search_pattern_in_file.inc
 
-# galera.page.xxxxxx should contain encrypted writesets
---let $MYSQLD_DATADIR_1= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= NotAnymoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/raft_log.0000*
+  --source include/search_pattern_in_file.inc
+}
+if (!$galera_have_raft)
+{
+  --let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
 
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
---source include/search_pattern_in_file.inc
+  # galera.page.xxxxxx should contain encrypted writesets
+  --let $MYSQLD_DATADIR_1= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= VerySecretMessage
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= NotAnymoreSecret
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= NotAnymoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
+  --source include/search_pattern_in_file.inc
+
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
+  --source include/search_pattern_in_file.inc
+}
 
 --echo # Restart node 2 and enable encrypt-binlog
 
@@ -162,32 +227,50 @@ show variables like 'encrypt_binlog';
 
 INSERT INTO encryption values (3, 'AgainMoreSecret');
 
---let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
+if ($galera_have_raft)
+{
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
 
---let $MYSQLD_DATADIR_2= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= NotAnymoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= VerySecretMessage
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= AgainMoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
+}
+if (!$galera_have_raft)
+{
+  --let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
 
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= NotAnymoreSecret
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= VerySecretMessage
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_PATTERN= AgainMoreSecret
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
---source include/search_pattern_in_file.inc
+  --let SEARCH_PATTERN= NotAnymoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
+
+  --let SEARCH_PATTERN= AgainMoreSecret
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.page.00000*
+  --source include/search_pattern_in_file.inc
+
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
+}
 
 # Restore original auto_increment_offset values.
 --source include/auto_increment_offset_restore.inc

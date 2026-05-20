@@ -1,12 +1,18 @@
-# Galera cache encryption
-# When node uses encryption, search for pattern in galera cache should fail
+# Writeset cache encryption
+# When a node uses encryption, searching for a plaintext pattern in its
+# persistent writeset store should fail. The unencrypted peer (node_2) still
+# stores the writeset in plaintext, so the same search there should succeed.
+#
+# Galera persists writesets in the GCache (galera.cache / galera.page.*).
+# The Raft Plugin persists them in event log files (raft_log.NNNNNNNN) under
+# the Raft data directory; with data-at-rest encryption the logfile body is
+# encrypted while the header stays plaintext. Both providers enable encryption
+# from the same config (encrypt-binlog + file_key_management, on node_1 only).
 
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 --source include/force_restart.inc
---let $raft_skip_reason = Gcache not supported by Raft Plugin
---source include/not_raft_plugin.inc
 
 call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
 
@@ -14,18 +20,48 @@ CREATE TABLE encryption(a INT);
 
 --let SEARCH_PATTERN= CREATE TABLE encryption\(a INT\)
 
-# galera.page.xxxxxx should contain encrypted writesets
---let $MYSQLD_DATADIR_1= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
---source include/search_pattern_in_file.inc
+if ($galera_have_raft)
+{
+  # Raft event log: body encrypted on node_1, plaintext on node_2.
+  #
+  # Raft serializes writesets with capnp "packed" encoding, which inserts a
+  # tag/count byte at every 8-byte word boundary. Where those boundaries fall
+  # within the "CREATE TABLE ..." text depends on the writeset layout and thus
+  # on the craft/capnp version, so only part of the DDL string is contiguous on
+  # disk even on the unencrypted node - and which part can shift when craft is
+  # updated. We search for the longest currently-contiguous distinctive
+  # fragment: FOUND on the plaintext peer, NOT FOUND when encrypted.
+  #
+  # If a craft bump moves the boundary again this NOT FOUND/FOUND pair breaks;
+  # re-derive the fragment from node_2's raft_log, e.g.
+  #   grep -a -o '[ -~]\{6,\}' raft_log.0000* | grep -i encrypt
+  # and pick a contiguous run that includes the (SQL-distinctive) column
+  # definition so it cannot match plaintext raft metadata on the encrypted node.
+  --let SEARCH_PATTERN= encryption\(a IN
+  --let $MYSQLD_DATADIR_1= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/raft_log.0000*
+  --source include/search_pattern_in_file.inc
 
---let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
---source include/search_pattern_in_file.inc
+  --connection node_2
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/raft_log.0000*
+  --source include/search_pattern_in_file.inc
+}
+if (!$galera_have_raft)
+{
+  # galera.page.xxxxxx should contain encrypted writesets
+  --let $MYSQLD_DATADIR_1= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.page.00000*
+  --source include/search_pattern_in_file.inc
 
---connection node_2
---let $MYSQLD_DATADIR_2= `select @@datadir`
---let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
---source include/search_pattern_in_file.inc
+  --let SEARCH_FILE= $MYSQLD_DATADIR_1/galera.cache
+  --source include/search_pattern_in_file.inc
+
+  --connection node_2
+  --let $MYSQLD_DATADIR_2= `select @@datadir`
+  --let SEARCH_FILE= $MYSQLD_DATADIR_2/galera.cache
+  --source include/search_pattern_in_file.inc
+}
 
 --connection node_1
 DROP TABLE encryption;

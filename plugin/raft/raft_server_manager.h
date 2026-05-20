@@ -11,7 +11,7 @@
 
 // Standalone process management functions
 // These are always available regardless of compilation context
-bool raft_server_start_process();
+bool raft_server_start_process(const char *data_dir);
 void raft_server_stop_process();
 bool raft_server_is_process_running();
 void raft_server_get_status();
@@ -39,6 +39,7 @@ std::string raft_server_get_status_json();
 #include <condition_variable>
 #include <atomic>
 #include <functional>
+#include <utility>
 #include <vector>
 
 #include "craft/error_code.hpp"
@@ -71,7 +72,6 @@ struct ServerManagerStartParams
   craft::Address server_listen_address;
   craft::Address advertised_address;
   craft::Address local_address;
-  std::string data_dir;
   std::string cluster_name;
   unsigned long int log_level;
   std::string log_filter;
@@ -103,6 +103,11 @@ struct ServerManagerStartParams
   unsigned int ssl_verbose;
   std::string log_durability;
   craft::SegmentId segment_id;
+
+  // Data-at-rest encryption for Raft event logs. When true, the server creates
+  // new logfiles encrypted under the current master key; the caller must have
+  // pushed at least one master key via SET_ENCRYPTION_KEY before BOOTSTRAP/START.
+  bool encryption_enable{false};
 };
 
 /**
@@ -150,7 +155,7 @@ public:
   /**
    * Static methods for process management
    */
-  static bool start_process();
+  static bool start_process(const std::string &data_dir);
   static void stop_process();
   static bool is_process_running();
   static void
@@ -180,6 +185,25 @@ public:
    */
   static int set_variable(const std::string &variable_name,
                          const std::string &value);
+
+  /**
+   * Query the master keys referenced by logfiles currently on disk.
+   * Sends GET_ENCRYPTION_KEYS and parses the JSON response (Section 4.3 of
+   * DATA-AT-REST_ENCRYPTION.md). The output vector may be empty if no
+   * encrypted logfiles exist.
+   * @return 0 on success, error code on failure.
+   */
+  static int get_used_encryption_keys(
+      std::vector<std::pair<long long, long long>> &out);
+
+  /**
+   * Push a master encryption key into the Raft server's key registry.
+   * Sends SET_ENCRYPTION_KEY (Section 4.2). The key bytes must be hex-encoded;
+   * caller is responsible for wiping the buffer afterwards.
+   * @return 0 on success, error code on failure.
+   */
+  static int set_encryption_key_command(long long key_id, long long key_version,
+                                        const std::string &hex_key);
 
   /**
    * Get the server status as JSON string
@@ -281,6 +305,11 @@ private:
   static void log_raft_server_line(const std::string &line);
   static void stderr_reader_thread();
   static bool write_to_process(const std::string &data);
+  /* Like write_to_process(), but writes straight to the child's stdin pipe fd,
+     bypassing the opstream's internal streambuf. That streambuf keeps an
+     un-wipeable heap copy of whatever passes through it, so it must not be used
+     for key material. Use only for sensitive payloads. */
+  static bool write_to_process_secure(const std::string &data);
   static std::string read_from_process();
 };
 

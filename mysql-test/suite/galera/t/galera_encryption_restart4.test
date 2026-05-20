@@ -4,11 +4,22 @@
 # causes encryption plugin to fail and naturally galera.cache file
 # to be unencrypted. Finally, we restart node_2 again with correct
 # key file. Last restart causes the crash.
+#
+# Not run with the Raft Plugin: this test restarts node_2 with a non-existent
+# key file so the encryption plugin fails to load. Galera tolerates this by
+# degrading to an unencrypted gcache, but Raft does not: with encrypt_binlog
+# still ON and no key material available, the plugin fails its setup
+# ("encrypt_binlog is ON but the encryption plugin returned no valid latest
+# version for the system data key") and node_2 aborts at startup ("Plugin
+# 'raft' registration as a REPLICATION failed"). Running with encryption
+# enabled but no usable key is unsupported by design under Raft (fail-safe
+# rather than silently writing/reading unencrypted), so this scenario does
+# not apply.
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 --source include/force_restart.inc
---let $raft_skip_reason = Gcache not supported by Raft Plugin
+--let $raft_skip_reason = Encryption enabled with no usable key file is unsupported by Raft
 --source include/not_raft_plugin.inc
 
 call mtr.add_suppression("WSREP: GCache recovery is not supported when encryption is enabled. Recovery will be skipped.");
