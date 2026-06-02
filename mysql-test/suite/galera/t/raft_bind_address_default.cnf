@@ -1,0 +1,7 @@
+!include ../galera_2nodes.cnf
+
+# Pin raft-bind-address unset so this test exercises the default path: an unset
+# raft-bind-address means the Raft server binds the wildcard address (0.0.0.0)
+# and OS-routes outgoing connections, while still advertising wsrep_node_address.
+[mysqld]
+loose-raft-bind-address=

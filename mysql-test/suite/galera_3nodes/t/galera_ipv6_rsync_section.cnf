@@ -31,3 +31,7 @@ wsrep_sst_receive_address='[::1]:@mysqld.3.#sst_port'
 wsrep_node_address=::1
 wsrep_node_incoming_address='[::1]:@mysqld.3.port'
 bind-address=::
+
+# IPv6 cluster: bind raft to the IPv6 loopback (base default is IPv4)
+[mysqld]
+loose-raft-bind-address=::1

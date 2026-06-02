@@ -318,6 +318,17 @@ public:
   {
     cluster_name_ = std::move(cluster_name);
   }
+
+  /* Address advertised in service registrations; unset -> the bound listen
+     address. */
+  void set_advertised_address(std::optional<Address> address)
+  {
+    advertised_address_ = std::move(address);
+  }
+  const std::optional<Address>& advertised_address() const
+  {
+    return advertised_address_;
+  }
   SegmentRouter& get_segment_router() { return segment_router_; }
 
 private:
@@ -369,6 +380,7 @@ private:
   std::vector<ClusterIoService::StatusObserver*> status_observers_;
   bool isolated_;
   std::optional<std::string> cluster_name_;
+  std::optional<Address> advertised_address_;
   SegmentRouter segment_router_;
   std::unique_ptr<IoServiceConnectionPolicy> connection_policy_;
 };

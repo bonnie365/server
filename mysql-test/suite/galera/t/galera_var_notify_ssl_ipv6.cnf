@@ -21,6 +21,10 @@ wsrep_node_address=[::1]:@mysqld.2.#galera_port
 wsrep_sst_receive_address='[::1]:@mysqld.2.#sst_port'
 bind-address=::
 
+# IPv6 cluster: bind raft to the IPv6 loopback (base default is IPv4)
+[mysqld]
+loose-raft-bind-address=::1
+
 [ENV]
 WSREP_NOTIFY_CLIENT= @ENV.EXE_MYSQL
 WSREP_NOTIFY_SCHEMA= mtr_wsrep_notify

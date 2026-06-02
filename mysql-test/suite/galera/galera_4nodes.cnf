@@ -12,6 +12,7 @@ wsrep-provider=@ENV.WSREP_PROVIDER
 wsrep-sync-wait=15
 wsrep-debug=1
 loose-raft-follower-timeout=10000
+loose-raft-bind-address=127.0.0.1
 
 [mysqld.1]
 wsrep-on=1

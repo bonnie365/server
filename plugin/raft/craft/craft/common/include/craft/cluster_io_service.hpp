@@ -192,6 +192,10 @@ public:
   /** Update the cluster name after construction. */
   void set_cluster_name(const std::string& name);
 
+  /** Set the address advertised in service registrations (nullopt -> the bound
+   *  listen address). */
+  void set_advertised_address(std::optional<Address> address);
+
   /** Set node isolation mode. */
   void set_node_isolation(NodeIsolation);
 

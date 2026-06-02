@@ -669,8 +669,9 @@ void craft::ClusterIoServiceImpl::register_target(
   if (! targets_.insert(std::make_pair(id, type)).second) {
     throw RuntimeError("Target already registered");
   }
-  Service service { id, type, listen_address(), true,
-                    segment_router_.get_segment_id()};
+  Service service { id, type,
+                    advertised_address_ ? *advertised_address_ : listen_address(),
+                    true, segment_router_.get_segment_id()};
   post([service = service, this](const auto& ec) {
     if (ec) {
       return;
@@ -714,7 +715,8 @@ void craft::ClusterIoServiceImpl::deregister_rest(const std::string& path)
 craft::ServiceList craft::ClusterIoServiceImpl::services() const
 {
   ServiceList services;
-  const Address local_address { listen_address() };
+  const Address local_address {
+    advertised_address_ ? *advertised_address_ : listen_address() };
   std::for_each(targets_.begin(), targets_.end(),
     [this, &services, &local_address](const auto& value) {
       services.insert(Service(value.first, value.second, local_address, true,

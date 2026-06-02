@@ -1,0 +1,34 @@
+# With raft-bind-address unset, the Raft server binds the wildcard address
+# (0.0.0.0) and the cluster still forms and replicates. (The .cnf overrides the
+# base config's raft-bind-address back to empty.)
+
+--source include/have_raft_plugin.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+# raft-bind-address is unset -> exposed as empty.
+--connection node_1
+SHOW VARIABLES LIKE 'raft_bind_address';
+
+# The cluster formed with both nodes.
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+# Replication works across the default-bound cluster.
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_3 FROM t1;
+
+# With raft-bind-address unset, the Raft server bound the wildcard address
+# (0.0.0.0), not a specific interface.
+--let $assert_text= Raft server binds the wildcard address when raft-bind-address is unset
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: Listening on: 0.0.0.0
+--let $assert_match= raft-server: Listening on: 0.0.0.0
+--source include/assert_grep.inc
+
+--connection node_1
+DROP TABLE t1;

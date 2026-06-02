@@ -1220,6 +1220,7 @@ std::string Raft_replication_server_manager::serialize_start_params(
   oss << " own_id=" << params.own_id.to_string();
   oss << " weight=" << params.weight;
   oss << " listen_address=" << params.server_listen_address.to_string();
+  oss << " advertised_address=" << params.advertised_address.to_string();
   oss << " local_address=" << params.local_address.to_string();
   oss << " data_dir=" << params.data_dir;
   oss << " cluster_name=" << params.cluster_name.data();

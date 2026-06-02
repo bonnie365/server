@@ -43,7 +43,7 @@
 
 char *raft_node_id= 0;
 uint raft_node_weight= 0;
-char *raft_listen_address= 0;
+char *raft_bind_address= 0;
 unsigned int raft_sst_listen_port= 0;
 unsigned int raft_server_listen_port= 0;
 char *raft_data_dir= 0;
@@ -107,6 +107,11 @@ MYSQL_SYSVAR_STR(node_id, raft_node_id,
 MYSQL_SYSVAR_UINT(node_weight, raft_node_weight,
                   PLUGIN_VAR_READONLY,
                   "Node weight in quorum", NULL, NULL, 1, 1, 256, 0);
+MYSQL_SYSVAR_STR(bind_address, raft_bind_address,
+                 PLUGIN_VAR_READONLY | PLUGIN_VAR_MEMALLOC,
+                 "Local address to which the node binds its cluster "
+                 "connections",
+                 NULL, NULL, NULL);
 MYSQL_SYSVAR_UINT(sst_listen_port, raft_sst_listen_port, PLUGIN_VAR_READONLY,
                   "Listen port for Raft SST service. This one is "
                   "used to provide a default if 'wsrep-node-address' is "
@@ -434,6 +439,7 @@ MYSQL_SYSVAR_STR(segment_id, raft_segment_id,
 static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(node_id),
     MYSQL_SYSVAR(node_weight),
+    MYSQL_SYSVAR(bind_address),
     MYSQL_SYSVAR(sst_listen_port),
     MYSQL_SYSVAR(listen_port),
     MYSQL_SYSVAR(data_dir),

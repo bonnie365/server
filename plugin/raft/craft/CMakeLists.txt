@@ -27,9 +27,6 @@ option(CRAFT_WITH_COVERAGE "Build with coverage instrumentation" OFF)
 option(CRAFT_WITH_COMPILE_TIME_REPORT "Output compilation time statistics" OFF)
 option(CRAFT_WITH_BENCHMARK "Build benchmark binaries (requires google/benchmark)"
   OFF)
-# Big tests which take long enough to distract development workflow are
-# disabled by default
-option(CRAFT_WITH_BIG_TESTS "Enable tests which may take long to execute" OFF)
 #
 # CMake Includes
 #

@@ -12,5 +12,6 @@ innodb-autoinc-lock-mode=2
 #ist_port=@OPT.port
 #sst_port=@OPT.port
 loose-raft-node-id=node1
+loose-raft-bind-address=127.0.0.1
 loose-raft-listen-port=#galera_port
 loose-raft-sst-listen-port=#ist_port

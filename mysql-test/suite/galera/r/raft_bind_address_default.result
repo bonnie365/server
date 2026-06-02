@@ -1,0 +1,15 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SHOW VARIABLES LIKE 'raft_bind_address';
+Variable_name	Value
+raft_bind_address	
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+include/assert_grep.inc [Raft server binds the wildcard address when raft-bind-address is unset]
+connection node_1;
+DROP TABLE t1;

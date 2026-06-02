@@ -86,6 +86,24 @@ Port to listen for SST requests.
 - **Default:** `50001`
 - **Range:** `0` to `65535`
 
+### `raft_bind_address`
+
+The local network address the node uses for its Raft cluster
+communication. The node binds its listening sockets to this address —
+both the acceptor for incoming cluster connections and the one for
+incoming SST connections — and uses it as the source address when
+connecting out to the other nodes. On a host with several network
+interfaces this confines all Raft traffic to one chosen interface, for
+example a dedicated internal or replication network, instead of the
+node listening on every interface.
+
+When left empty the node listens on all local interfaces (the wildcard
+address `0.0.0.0` or `::`) and lets the OS choose the source address for
+outgoing connections. Host names are not accepted.
+
+- **Default:** empty string
+- **Values:** A local IPv4 or IPv6 address, without a port
+
 ### `raft_data_dir`
 
 Data directory where to store replication logs and

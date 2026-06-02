@@ -122,7 +122,12 @@ craft::ClusterIoService::cluster_connect(const Id& id, const Address& address)
     return cluster_connect_result::invalid_address;
   }
 
-  if (address == impl_->listen_address()) {
+  // The node's own entry may appear as either the bound listen address or the
+  // advertised address; both take the local-peer fast path rather than opening
+  // a real connection to ourselves (which would fail under NAT without hairpin).
+  if (address == impl_->listen_address() ||
+      (impl_->advertised_address() &&
+       address == *impl_->advertised_address())) {
     impl_->post_connect();
     return cluster_connect_result::success;
   }
@@ -244,12 +249,16 @@ void craft::ClusterIoService::async_connect(const Address& address,
 {
   auto handle = std::make_shared<connection_handle>(*this);
 
-  // Use TCP factory for Unix domain sockets, TLS factory for network sockets
+  // Use TCP factory for Unix domain sockets, TLS factory for network sockets.
+  // A network bind address is meaningless for a Unix socket connection.
+  const bool is_unix_socket = address.type() == Address::Type::unix_socket;
+  const std::optional<Address> connect_bind_address =
+    is_unix_socket ? std::optional<Address>{} : bind_address_;
   std::unique_ptr<ClusterIoStream> stream;
-  if (address.type() == Address::Type::unix_socket) {
-    stream = impl_->tcp_factory_.connect(address, bind_address_);
+  if (is_unix_socket) {
+    stream = impl_->tcp_factory_.connect(address, connect_bind_address);
   } else {
-    stream = impl_->stream_factory_.connect(address, bind_address_);
+    stream = impl_->stream_factory_.connect(address, connect_bind_address);
   }
 
   if (!stream) {
@@ -470,6 +479,12 @@ std::optional<std::string> craft::ClusterIoService::get_cluster_name() const
 void craft::ClusterIoService::set_cluster_name(const std::string& name)
 {
   impl_->set_cluster_name(name);
+}
+
+void craft::ClusterIoService::set_advertised_address(
+  std::optional<Address> address)
+{
+  impl_->set_advertised_address(std::move(address));
 }
 
 void craft::ClusterIoService::set_connection_policy(

@@ -69,6 +69,7 @@ struct ServerManagerStartParams
   craft::Id own_id;
   int weight;
   craft::Address server_listen_address;
+  craft::Address advertised_address;
   craft::Address local_address;
   std::string data_dir;
   std::string cluster_name;

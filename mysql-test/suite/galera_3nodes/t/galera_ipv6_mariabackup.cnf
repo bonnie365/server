@@ -36,3 +36,7 @@ bind-address=::
 [SST]
 transferfmt=@ENV.MTR_GALERA_TFMT
 streamfmt=xbstream
+
+# IPv6 cluster: bind raft to the IPv6 loopback (base default is IPv4)
+[mysqld]
+loose-raft-bind-address=::1

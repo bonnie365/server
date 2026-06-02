@@ -44,7 +44,7 @@ int raft_set_node_isolation(rrp_node_isolation_t);
 /* Global variables. These are defined in raft.cc */
 extern char *raft_node_id;
 extern uint raft_node_weight;
-extern char *raft_listen_address;
+extern char *raft_bind_address;
 extern unsigned int raft_sst_listen_port;
 extern unsigned int raft_server_listen_port;
 extern char *raft_data_dir;

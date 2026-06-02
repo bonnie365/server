@@ -5,3 +5,8 @@ wsrep_node_address=127.0.0.1
 
 [mysqld.3]
 wsrep_node_address=localhost
+
+# Unset raft-bind-address on all nodes (override the base) so they bind the
+# wildcard; a fixed IP would not fit node3's 'localhost' address.
+[mysqld]
+loose-raft-bind-address=

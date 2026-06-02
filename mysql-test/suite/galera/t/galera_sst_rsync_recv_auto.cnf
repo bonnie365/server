@@ -17,3 +17,7 @@ wsrep_node_incoming_address='[::1]:@mysqld.2.port'
 wsrep_cluster_address='gcomm://[::1]:@mysqld.1.#galera_port'
 wsrep_node_address=::1
 wsrep_sst_receive_address=AUTO
+
+# IPv6 cluster: bind raft to the IPv6 loopback (base default is IPv4)
+[mysqld]
+loose-raft-bind-address=::1

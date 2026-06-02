@@ -176,12 +176,16 @@ void craft::TcpConnection::async_connect(
     }
   }
 
-  // Use TCP factory for Unix domain sockets, TLS factory for network sockets
+  // Use TCP factory for Unix domain sockets, TLS factory for network sockets.
+  // A network bind address is meaningless for a Unix socket connection.
+  const bool is_unix_socket = address.type() == Address::Type::unix_socket;
+  const std::optional<Address> connect_bind_address =
+    is_unix_socket ? std::optional<Address>{} : bind_address;
   std::unique_ptr<ClusterIoStream> stream;
-  if (address.type() == Address::Type::unix_socket) {
-    stream = io_service_.tcp_factory_.connect(address, bind_address);
+  if (is_unix_socket) {
+    stream = io_service_.tcp_factory_.connect(address, connect_bind_address);
   } else {
-    stream = io_service_.stream_factory_.connect(address, bind_address);
+    stream = io_service_.stream_factory_.connect(address, connect_bind_address);
   }
 
   if (!stream) {

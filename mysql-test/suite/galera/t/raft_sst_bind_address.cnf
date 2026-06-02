@@ -1,0 +1,8 @@
+!include ../galera_2nodes.cnf
+
+# Configure a distinct local bind address on the joining node so we can verify
+# that raft-bind-address is honoured and forwarded to the SST process, taking
+# precedence over wsrep_node_address. 127.0.0.2 is on the loopback range and is
+# reachable, so the SST still completes.
+[mysqld.2]
+loose-raft-bind-address=127.0.0.2

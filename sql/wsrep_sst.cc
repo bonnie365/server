@@ -2558,6 +2558,7 @@ static int scan_raft_coords(char *buf, wsrep_uuid_t *ret_uuid,
 // Structure to hold parsed general SST options
 struct raft_sst_opts_t {
   std::string retry_loops;
+  std::string bind_address;
 };
 
 // Structure to hold parsed SSL options
@@ -2588,6 +2589,8 @@ static my_bool raft_sst_get_one_option(const struct my_option *opt,
 
   if (strcmp(opt->name, "raft-sst-retry-loops") == 0)
     sst_opts->retry_loops= argument;
+  else if (strcmp(opt->name, "raft-bind-address") == 0)
+    sst_opts->bind_address= argument;
 
   return 0;
 }
@@ -2642,6 +2645,9 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
   // use the Raft plugin configuration.
   struct my_option raft_sst_options[]= {
       {"raft-sst-retry-loops", 0, "Number of SST loop attempts for Raft plugin",
+       0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &sst_opts},
+      {"raft-bind-address", 0,
+       "Local address to which the node binds its cluster connections",
        0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &sst_opts},
       {0, 0, 0, 0, 0, 0, GET_NO_ARG, NO_ARG, 0, 0, 0, 0, 0, 0}};
 
@@ -2710,6 +2716,14 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
   {
     cmd+= "--retry-loops ";
     cmd+= sst_opts.retry_loops;
+    cmd+= " ";
+  }
+  /* Pass raft-bind-address as --bind-address when set; otherwise omit it and
+     let the OS route the SST connection. */
+  if (!sst_opts.bind_address.empty())
+  {
+    cmd+= "--bind-address ";
+    cmd+= sst_opts.bind_address;
     cmd+= " ";
   }
   cmd+= "--have-ssl ";

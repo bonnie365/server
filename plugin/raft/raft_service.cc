@@ -51,6 +51,8 @@
 #include "craft/rpc_id.hpp"
 
 #include <boost/asio/io_context.hpp>
+#include "raft_endpoints.h"
+
 #include <boost/circular_buffer.hpp>
 #include <boost/exception/diagnostic_information.hpp>
 #include <boost/optional.hpp>
@@ -255,8 +257,7 @@ public:
   static craft::Client::Params client_params;
   Raft_replication_service(craft::ClusterIoService &io_service,
                           int weight,
-                          const craft::Address &sst_listen_address,
-                          const craft::Address &server_listen_address,
+                          const Raft_endpoints &endpoints,
                           rrp_handler_t *handler);
   ~Raft_replication_service();
   Raft_replication_service(const Raft_replication_service &)= delete;
@@ -573,8 +574,9 @@ private:
   craft::SegmentId m_own_segment_id;
   int m_own_prim_index;
   int m_weight;
-  craft::Address m_sst_listen_address;
-  craft::Address m_server_listen_address;
+  craft::Address m_sst_listen_address;    // advertised SST endpoint
+  craft::Address m_server_listen_address; // server bind/listen target
+  craft::Address m_advertised_address;    // advertised peer endpoint
   // Proxy object for managing the server
   std::unique_ptr<Raft_replication_server_manager> m_server;
   std::shared_ptr<craft::LogObserver> m_log_observer;
@@ -864,6 +866,7 @@ ServerManagerStartParams Raft_replication_service::make_start_params(const std::
       m_own_id,
       m_weight,
       m_server_listen_address,
+      m_advertised_address,
       make_local_address(),
       raft_data_dir,
       m_cluster_name,
@@ -903,14 +906,14 @@ static const char *raft_state_file_name= "raft_node_state.ini";
 
 Raft_replication_service::Raft_replication_service(
     craft::ClusterIoService &io_service, int weight,
-    const craft::Address &sst_listen_address,
-    const craft::Address &server_listen_address, rrp_handler_t *handler)
+    const Raft_endpoints &endpoints, rrp_handler_t *handler)
     : m_io_service{io_service}, m_cluster_name{}, m_node_name{},
       m_grastate_store{"./", "grastate.dat"},
       m_grastate{m_grastate_store}, m_own_id{verify_node_id(m_grastate)},
       m_own_segment_id{make_segment_id(raft_segment_id)},
-      m_weight{weight}, m_sst_listen_address{sst_listen_address},
-      m_server_listen_address{server_listen_address},
+      m_weight{weight}, m_sst_listen_address{endpoints.advertised_sst},
+      m_server_listen_address{endpoints.bind_server},
+      m_advertised_address{endpoints.advertised_server},
       m_server{std::make_unique<Raft_replication_server_manager>()},
       m_log_observer{std::make_shared<craft::LogObserver>(m_io_service)},
       m_leader_tracker{
@@ -3443,46 +3446,6 @@ void update_var_log_level(MYSQL_THD, struct st_mysql_sys_var *,
   craft::Logger::config(str);
 }
 
-/* Order of precedence:
- * 1) Full node address provided by server layer
- * 2) IP provided by server layer, default_port */
-static craft::Address determine_listen_address(
-    craft::ClusterIoService& io_service,
-    const char *node_address,
-    unsigned int default_port)
-{
-  std::string address;
-  auto port= static_cast<unsigned short>(default_port);
-  try
-  {
-    std::tie(address, port)= craft::split_address_and_port(node_address);
-  }
-  catch (const craft::InvalidArgument &)
-  {
-    /* Assume no port provided. */
-    address= node_address;
-  }
-
-  craft::Address ret{};
-  try
-  {
-    ret= craft::Address{address, port};
-  }
-  catch (const craft::InvalidArgument &)
-  {
-    raft::log_info() << "Trying to resolve node name: " << address;
-    io_service.async_resolve(address, port, [&ret](const auto&, auto addrs)
-        {
-          if (!addrs.empty())
-          {
-            ret= addrs[0];
-          }
-        });
-    io_service.run_one();
-  }
-  return ret;
-}
-
 int raft_init(const char *node_address, rrp_handler_t *handlers)
 try
 {
@@ -3505,6 +3468,9 @@ try
 
   io_service_params.segment_id=
       Raft_replication_service::make_segment_id(raft_segment_id);
+  /* Seed the outgoing source bind before construction (the ClusterIoService
+     copies bind_address then). */
+  io_service_params.bind_address= Raft_endpoints::source_bind(raft_bind_address);
 
   io_service= std::make_unique<craft::ClusterIoService>(
       get_raft_stream_factory(),
@@ -3523,26 +3489,30 @@ try
                 << address << "' " << (allow ? "ALLOW": "REJECT");
         return allow;
       });
-  const auto server_listen_address = determine_listen_address(*io_service,
-                                                       node_address,
-                                                       raft_server_listen_port);
-  const auto sst_listen_address = determine_listen_address(*io_service,
-                                                       server_listen_address.ip().to_string().c_str(),
-                                                       raft_sst_listen_port);
-  raft::log_info() << "SST listen address: " << sst_listen_address;
-  raft::log_info() << "Server listen address: " << server_listen_address <<
-    " (" << raft_server_listen_port << ")";
+  /* Advertised endpoints (from node_address) and bind endpoints (from
+     raft-bind-address) as separate concepts. */
+  const Raft_endpoints endpoints= Raft_endpoints::from_config(
+      *io_service, node_address, raft_bind_address,
+      static_cast<unsigned short>(raft_server_listen_port),
+      static_cast<unsigned short>(raft_sst_listen_port));
+  raft::log_info() << "Server address advertised: "
+                   << endpoints.advertised_server
+                   << " bind: " << endpoints.bind_server;
+  raft::log_info() << "SST address advertised: " << endpoints.advertised_sst
+                   << " bind: " << endpoints.bind_sst;
 
-  if (sst_listen_address.empty() || server_listen_address.empty())
+  if (endpoints.advertised_server.empty())
   {
     raft::log_error() << "Node address is not defined.";
     return 1;
   }
 
-  io_service->listen(sst_listen_address);
+  /* Advertise the node's SST address regardless of what the sockets bind to. */
+  io_service->set_advertised_address(endpoints.advertised_sst);
+
+  io_service->listen(endpoints.bind_sst);
   replication_service= std::make_unique<Raft_replication_service>(
-      *io_service, raft_node_weight, sst_listen_address, server_listen_address,
-      handlers);
+      *io_service, raft_node_weight, endpoints, handlers);
   return 0;
 }
 catch (const std::exception &e)
