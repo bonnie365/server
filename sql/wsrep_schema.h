@@ -1,4 +1,5 @@
-/* Copyright (C) 2015-2025 Codership Oy <info@codership.com>
+/* Copyright (C) 2015-2024 Codership Oy <info@codership.com>
+   Copyright (C) 2025-2026 MariaDB plc
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -133,7 +134,7 @@ class Wsrep_schema
 
   /**
      Recover streaming transactions from SR table.
-     This method should be called after storage enignes are initialized.
+     This method should be called after storage engines are initialized.
      It will scan SR table and replay found streaming transactions.
 
      @param orig_thd The THD object of the calling thread.

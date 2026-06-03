@@ -35,7 +35,7 @@ int64_t wsrep_get_SE_checkpoint_provider_position();
 bool wsrep_set_SE_checkpoint(const wsrep::gtid& gtid,
                              const wsrep_server_gtid_t&,
                              long long position);
-//void wsrep_get_SE_checkpoint(XID&);             /* uncomment if needed */
+bool wsrep_get_SE_checkpoint(XID&);
 //void wsrep_set_SE_checkpoint(XID&);             /* uncomment if needed */
 
 void wsrep_sort_xid_array(XID *array, int len);

@@ -2517,9 +2517,6 @@ Wsrep_provider_grp::causal_read(
 
     if (m_grp->sync_wait(handler))
     {
-      /* Context didn't reach execution stage in service thread,
-         safe to delete. */
-      delete ctx;
       DBUG_RETURN(
           std::make_pair(wsrep::gtid::undefined(), error_connection_failed));
     }
