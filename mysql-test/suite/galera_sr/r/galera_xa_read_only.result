@@ -28,7 +28,7 @@ f1
 3
 XA START 't4';
 INSERT INTO t1 VALUES (4);
-ERROR HY000: The MariaDB server is running with the --read-only option so it cannot execute this statement
+ERROR HY000: The MariaDB server is running with the --read-only=ON option so it cannot execute this statement
 XA END 't4';
 XA PREPARE 't4';
 XA COMMIT 't4';
@@ -37,3 +37,5 @@ DROP TABLE t1;
 connection node_2;
 SET GLOBAL read_only=false;
 DROP USER foo@localhost;
+Warnings:
+Note	4227	Dropped users 'foo'@'localhost' have active connections. Use KILL CONNECTION if they should not be used anymore.

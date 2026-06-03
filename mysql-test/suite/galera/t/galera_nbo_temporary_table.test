@@ -17,9 +17,8 @@ RESET MASTER;
 SET GLOBAL wsrep_on=ON;
 
 --connection node_1
---replace_regex /xid=[0-9]+/xid=###/ /table_id: [0-9]+/table_id: ###/
---replace_column 2 <Pos> 5 <End_log_pos>
-SHOW BINLOG EVENTS IN 'mysqld-bin.000001' FROM 256;
+--let $binlog_file=LAST
+--source include/show_binlog_events.inc
 
 CREATE TEMPORARY TABLE t1 (f1 INTEGER, f2 INTEGER);
 
@@ -31,14 +30,12 @@ DROP TABLE t1;
 SELECT COUNT(*) = 0 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 't1';
 
 --connection node_1
---replace_regex /xid=[0-9]+/xid=###/ /table_id: [0-9]+/table_id: ###/
---replace_column 2 <Pos> 5 <End_log_pos>
-SHOW BINLOG EVENTS IN 'mysqld-bin.000001' FROM 256;
+--let $binlog_file=LAST
+--source include/show_binlog_events.inc
 
 --connection node_2
---replace_regex /xid=[0-9]+/xid=###/ /table_id: [0-9]+/table_id: ###/
---replace_column 2 <Pos> 5 <End_log_pos>
-SHOW BINLOG EVENTS IN 'mysqld-bin.000001' FROM 256;
+--let $binlog_file=LAST
+--source include/show_binlog_events.inc
 
 --connection node_1
 SET SESSION wsrep_OSU_method=DEFAULT;
