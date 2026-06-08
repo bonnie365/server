@@ -1780,7 +1780,8 @@ fil_crypt_get_page_throttle(
 
 		const bool skip = space->is_stopping() ||
 				  DB_SUCCESS_LOCKED_REC
-				  != fseg_page_is_allocated(mtr, space, offset);
+				  != fseg_page_is_allocated(mtr, space, offset,
+							    false);
 		space->x_unlock();
 		if (skip) {
 			return nullptr;
