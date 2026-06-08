@@ -14,7 +14,6 @@ SET(CPACK_COMPONENT_SERVER_GROUP "server")
 SET(CPACK_COMPONENT_INIFILES_GROUP "server")
 SET(CPACK_COMPONENT_SERVER_SCRIPTS_GROUP "server")
 SET(CPACK_COMPONENT_SUPPORTFILES_GROUP "server")
-SET(CPACK_COMPONENT_SERVER_GALERA_GROUP "server-galera")
 SET(CPACK_COMPONENT_DEVELOPMENT_GROUP "devel")
 SET(CPACK_COMPONENT_DEVELOPMENTSYMLINKS_GROUP "devel")
 SET(CPACK_COMPONENT_MANPAGESDEVELOPMENT_GROUP "devel")
@@ -92,8 +91,6 @@ SET(CPACK_RPM_devel_PACKAGE_SUMMARY "MariaDB database development files")
 SET(CPACK_RPM_devel_PACKAGE_DESCRIPTION "${CPACK_RPM_PACKAGE_DESCRIPTION}")
 SET(CPACK_RPM_server_PACKAGE_SUMMARY "MariaDB database server binaries")
 SET(CPACK_RPM_server_PACKAGE_DESCRIPTION "${CPACK_RPM_PACKAGE_DESCRIPTION}")
-SET(CPACK_RPM_server-galera_PACKAGE_SUMMARY "MariaDB database server binaries and scripts for Galera 4")
-SET(CPACK_RPM_server-galera_PACKAGE_DESCRIPTION "${CPACK_RPM_PACKAGE_DESCRIPTION}")
 SET(CPACK_RPM_test_PACKAGE_SUMMARY "MariaDB database regression test suite")
 SET(CPACK_RPM_test_PACKAGE_DESCRIPTION "${CPACK_RPM_PACKAGE_DESCRIPTION}")
 
@@ -243,6 +240,10 @@ SETA(CPACK_RPM_client_PACKAGE_REQUIRES
 
 SETA(CPACK_RPM_common_PACKAGE_CONFLICTS
   "MariaDB-server < 10.6.1")
+SETA(CPACK_RPM_common_PACKAGE_OBSOLETES
+  "mysql-common")
+SETA(CPACK_RPM_common_PACKAGE_PROVIDES
+  "mysql-common")
 
 SETA(CPACK_RPM_devel_PACKAGE_OBSOLETES
   "MySQL-devel")
@@ -268,26 +269,17 @@ SETA(CPACK_RPM_test_PACKAGE_OBSOLETES
   "MySQL-test")
 SETA(CPACK_RPM_test_PACKAGE_PROVIDES
   "MySQL-test")
-IF(WITH_WSREP)
-  SETA(CPACK_RPM_test_PACKAGE_REQUIRES
-    "MariaDB-server-galera = ${SERVER_VERSION}")
-ELSE()
-  SETA(CPACK_RPM_test_PACKAGE_REQUIRES
-    "MariaDB-server = ${SERVER_VERSION}")
-ENDIF()
 
 SETA(CPACK_RPM_server_PACKAGE_REQUIRES
   "MariaDB-common >= 10.6.1"
   "MariaDB-client >= 11.0.0")
 
 IF(WITH_WSREP)
-  SETA(CPACK_RPM_server-galera_PACKAGE_REQUIRES
-    "MariaDB-server >= ${SERVER_VERSION}"
+  SETA(CPACK_RPM_server_PACKAGE_REQUIRES
     "galera-enterprise-4" "rsync" "grep" "gawk" "iproute"
     "coreutils" "findutils" "tar")
-  SETA(CPACK_RPM_server-galera_PACKAGE_RECOMMENDS "lsof" "socat" "pv" "stunnel")
-  SETA(CPACK_RPM_server-galera_PACKAGE_CONFLICTS
-    "MariaDB-server <= 12.3.2")
+  SETA(CPACK_RPM_server_PACKAGE_RECOMMENDS "lsof" "socat" "pv" "stunnel")
+  SETA(CPACK_RPM_test_PACKAGE_REQUIRES "${CPACK_RPM_PACKAGE_REQUIRES}" "socat")
 ENDIF()
 
 SET(CPACK_RPM_server_PRE_INSTALL_SCRIPT_FILE ${CMAKE_SOURCE_DIR}/support-files/rpm/server-prein.sh)
@@ -345,6 +337,8 @@ ELSEIF(RPM MATCHES "(rhel|centos|rocky)")
   ALTERNATIVE_NAME("shared" "mariadb-connector-c" ${MARIADB_CONNECTOR_C_VERSION}-1)
   ALTERNATIVE_NAME("shared" "mariadb-connector-c-config" ${MARIADB_CONNECTOR_C_VERSION}-1)
   ALTERNATIVE_NAME("devel" "mariadb-connector-c-devel" ${MARIADB_CONNECTOR_C_VERSION}-1)
+  SETA(CPACK_RPM_client_PACKAGE_PROVIDES "mariadb-galera = 3:%{version}-%{release}")
+  SETA(CPACK_RPM_common_PACKAGE_PROVIDES "mariadb-galera-common = 3:%{version}-%{release}")
   SETA(CPACK_RPM_common_PACKAGE_REQUIRES "MariaDB-shared")
 ELSEIF(RPM MATCHES "sles")
   ALTERNATIVE_NAME("server" "mariadb")
