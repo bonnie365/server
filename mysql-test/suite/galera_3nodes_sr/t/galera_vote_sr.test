@@ -4,6 +4,8 @@
 
 --source include/galera_cluster.inc
 --source include/big_test.inc
+--let $raft_skip_reason = Error Voting not supported by Raft Plugin
+--source include/not_raft_plugin.inc
 
 --connect node_3, 127.0.0.1, root, , test, $NODE_MYPORT_3
 

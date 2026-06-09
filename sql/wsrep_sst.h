@@ -104,10 +104,10 @@ int wsrep_sst_donate(const std::string& request,
 void wsrep_sst_cleanup_user(THD* thd);
 
 /**
-   Request SST for Galera Replication Plugin
+   Request SST for Raft Plugin
    @return Zero on success, non-zero on failure.
  */
-int wsrep_grp_sst(int *argc, char ***argv);
+int wsrep_raft_sst(int *argc, char ***argv);
 #else
 #define wsrep_SE_initialized() do { } while(0)
 #define wsrep_SE_init_grab() do { } while(0)

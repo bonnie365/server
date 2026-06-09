@@ -4,7 +4,8 @@
 --source include/big_test.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not support pc.bootstrap provider option
+--source include/not_raft_plugin.inc
 
 call mtr.add_suppression("WSREP: gcs/src/gcs_core\\.cpp:core_handle_uuid_msg\\(\\)");
 

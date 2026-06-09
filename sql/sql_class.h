@@ -5888,7 +5888,7 @@ public:
     if (WSREP_NNULL(this))
     {
       set_wsrep_next_trx_id(query_id);
-      WSREP_DEBUG("assigned new next trx id: %" PRIu64, wsrep_next_trx_id());
+      WSREP_DEBUG("set_query_id() assigned new next trx id: %" PRIu64, wsrep_next_trx_id());
     }
 #endif /* WITH_WSREP */
   }
@@ -6370,7 +6370,7 @@ public:
   bool wsrep_applier_is_in_rollback() const
   { return wsrep_applier_in_rollback; }
   /* Galera plugin log position for committing transaction. */
-  long long wsrep_grp_log_position;
+  long long wsrep_raft_log_position;
 #endif /* WITH_WSREP */
 
   /* Handling of timeouts for commands */

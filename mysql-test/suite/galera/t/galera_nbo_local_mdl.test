@@ -6,8 +6,6 @@
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
---let $grp_skip_reason = NBO not supported by Galera Plugin
---source include/not_galera_plugin.inc
 
 --connection node_1
 CREATE TABLE t1 (f1 INTEGER NOT NULL PRIMARY KEY, f2 INTEGER) ENGINE=INNODB;
@@ -40,7 +38,12 @@ SET SESSION wsrep_sync_wait = 0;
 --connection node_1c
 SET SESSION wsrep_sync_wait = 0;
 
---let $wait_condition = SELECT COUNT(*) = 1 FROM INFORMATION_SCHEMA.PROCESSLIST WHERE INFO = 'INSERT INTO t2 VALUES (1)' AND (STATE LIKE '%committing%' OR STATE LIKE 'Commit' OR STATE LIKE 'Waiting for certification');
+let $wait_condition = SELECT COUNT(*) = 1 FROM INFORMATION_SCHEMA.PROCESSLIST
+   WHERE INFO = 'INSERT INTO t2 VALUES (1)'
+   AND (STATE LIKE '%committing%' OR
+       STATE LIKE 'Commit' OR
+       STATE LIKE 'Waiting for certification' OR
+       STATE LIKE 'Waiting for prior transaction to commit');
 --let $wait_condition_on_error_output = SELECT * FROM INFORMATION_SCHEMA.PROCESSLIST;
 --source include/wait_condition_with_debug.inc
 

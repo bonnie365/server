@@ -94,6 +94,8 @@ CALL mtr.add_suppression("Slave SQL: Could not execute Write_rows_v1 event");
 CALL mtr.add_suppression("Event 3 Write_rows_v1 apply failed");
 CALL mtr.add_suppression("Inconsistency detected: Inconsistent by consensus");
 CALL mtr.add_suppression("Failed to apply write set");
+CALL mtr.add_suppression("RAFT: Inconsistent with group");
+CALL mtr.add_suppression("WSREP: Applying error.*is inconsistent with the group");
 DROP TABLE child;
 DROP TABLE parent;
 disconnect node_4;

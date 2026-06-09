@@ -15,6 +15,7 @@ default-storage-engine=innodb
 # enforce read-committed characteristics across the cluster
 # wsrep-causal-reads=ON
 wsrep-sync-wait=15
+loose-raft-follower-timeout=10000
 
 [mysqld.1]
 wsrep-on=1
@@ -31,9 +32,9 @@ wsrep_sst_receive_address='127.0.0.1:@mysqld.1.#sst_port'
 
 server-id=1
 
-loose-galera-replication-node-id=node1
-loose-galera-replication-listen-port=@mysqld.1.#galera_port
-loose-galera-replication-sst-listen-port=@mysqld.1.#ist_port
+loose-raft-node-id=node1
+loose-raft-listen-port=@mysqld.1.#galera_port
+loose-raft-sst-listen-port=@mysqld.1.#ist_port
 
 [mysqld.2]
 wsrep-on=1
@@ -50,9 +51,9 @@ wsrep_sst_receive_address='127.0.0.1:@mysqld.2.#sst_port'
 
 server-id=2
 
-loose-galera-replication-node-id=node2
-loose-galera-replication-listen-port=@mysqld.2.#galera_port
-loose-galera-replication-sst-listen-port=@mysqld.2.#ist_port
+loose-raft-node-id=node2
+loose-raft-listen-port=@mysqld.2.#galera_port
+loose-raft-sst-listen-port=@mysqld.2.#ist_port
 
 [mysqld.3]
 wsrep-on=OFF

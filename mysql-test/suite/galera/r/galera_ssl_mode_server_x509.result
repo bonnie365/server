@@ -5,7 +5,7 @@ connection node_2;
 connection node_1;
 CREATE TABLE t1(a int not null primary key) engine=InnoDB;
 INSERT INTO t1 VALUES (1);
-SELECT COUNT(*) > 0 FROM performance_schema.socket_instances WHERE EVENT_NAME LIKE '%wsrep%' OR EVENT_NAME LIKE '%grp%';
+SELECT COUNT(*) > 0 FROM performance_schema.socket_instances WHERE EVENT_NAME LIKE '%wsrep%' OR EVENT_NAME LIKE '%raft%';
 COUNT(*) > 0
 1
 connection node_2;

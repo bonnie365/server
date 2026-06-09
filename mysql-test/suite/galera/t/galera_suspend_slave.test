@@ -6,6 +6,11 @@
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
+# Unlike Galera, Raft runs consensus protocol in a separate server process
+# which does not get suspended by SIGSTOP, so this test does not work as
+# expected with Raft plugin.
+--let $raft_skip_reason = Suspending MariaDB server does not cause split brain
+--source include/not_raft_plugin.inc
 
 # Save original auto_increment_offset values.
 --let $node_1=node_1

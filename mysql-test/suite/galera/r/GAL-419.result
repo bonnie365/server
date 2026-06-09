@@ -6,6 +6,10 @@ call mtr.add_suppression("Plugin 'wsrep' init function returned error");
 call mtr.add_suppression("Plugin 'wsrep' registration as a STORAGE ENGINE failed");
 call mtr.add_suppression("Plugin 'wsrep' registration as a FUNCTION failed");
 call mtr.add_suppression("Failed to initialize plugins");
+call mtr.add_suppression("This node is not safe to bootstrap the cluster");
+call mtr.add_suppression("Exiting with error, writing crash dump");
+call mtr.add_suppression("Raft service thread returned 1");
+call mtr.add_suppression("Wsrep startup was interrupted");
 connection node_2;
 SET SESSION wsrep_sync_wait = 0;
 Killing server ...

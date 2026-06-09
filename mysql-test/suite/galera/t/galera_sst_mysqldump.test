@@ -1,13 +1,13 @@
 --source include/big_test.inc
 --source include/galera_cluster.inc
-# mysqldump SST method not supported by Galera Plugin
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft does not support mysqldump SST method
+--source include/not_raft_plugin.inc
 
 --source suite/galera/include/galera_sst_set_mysqldump.inc
 
 --let $node_1=node_1
 --let $node_2=node_2
---source include/auto_increment_offset_save.inc
+--source suite/galera/include/auto_increment_offset_save.inc
 
 --source suite/galera/include/galera_st_disconnect_slave.inc
 

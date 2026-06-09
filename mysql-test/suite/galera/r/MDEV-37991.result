@@ -16,3 +16,5 @@ connection node_1;
 connection node_2;
 SET GLOBAL wsrep_ignore_apply_errors = DEFAULT;
 call mtr.add_suppression("Inconsistency detected: Inconsistent by consensus on");
+call mtr.add_suppression("Inconsistent with group. My vote is: ");
+call mtr.add_suppression("Applying error");

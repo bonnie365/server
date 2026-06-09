@@ -15,7 +15,7 @@
 
 #include "my_global.h"
 #include "wsrep_api.h"
-#include "wsrep_provider_grp.h"
+#include "wsrep_provider_raft.h"
 #include "wsrep_server_state.h"
 #include "wsrep_allowlist_service.h"
 #include "wsrep_event_service.h"
@@ -73,9 +73,9 @@ Wsrep_server_state::Wsrep_server_state(const std::string& name,
         const std::string& provider_options,
         const wsrep::provider::services& services)
     {
-        if (provider_spec == WSREP_PROVIDER_GALERA_REPLICATION)
+        if (provider_spec == WSREP_PROVIDER_RAFT)
         {
-            return Wsrep_provider_grp::make_provider(*this, services);
+            return Wsrep_provider_raft::make_provider(*this, services);
         }
 
         /* Load Galera library if not GRP. */

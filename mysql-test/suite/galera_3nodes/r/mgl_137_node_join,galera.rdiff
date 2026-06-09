@@ -1,0 +1,90 @@
+--- r/mgl_137_node_join.result
++++ r/mgl_137_node_join,debug.reject
+@@ -17,14 +17,14 @@
+ 7
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-11-1-6
++11-1-4
+ connection node_3;
+ SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+ VARIABLE_VALUE
+ 7
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-11-1-6
++11-1-4
+ # 3: Restart with wsrep=OFF and add data to node3
+ connection node_3;
+ # restart: --wsrep-on=OFF
+@@ -34,7 +34,7 @@
+ VARIABLE_VALUE
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-11-1-6
++11-1-4
+ CREATE TABLE t2 (
+ id INT PRIMARY KEY,
+ data VARCHAR(100)
+@@ -53,7 +53,7 @@
+ VARIABLE_VALUE
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-5-3-4,11-1-6
++5-3-4,11-1-4
+ connection node_1;
+ SELECT COUNT(*) FROM t1;
+ COUNT(*)
+@@ -65,7 +65,7 @@
+ 8
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-11-1-6
++11-1-4
+ # 4: Restart node3 with wsrep=ON
+ connection node_3;
+ # Stopping standalone node 3
+@@ -82,7 +82,7 @@
+ 9
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-11-1-6
++11-1-4
+ SELECT @@gtid_slave_pos;
+ @@gtid_slave_pos
+ 
+@@ -105,7 +105,7 @@
+ 9
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-5-3-4,11-1-6
++5-3-4,11-1-4
+ SELECT @@gtid_slave_pos;
+ @@gtid_slave_pos
+ 
+@@ -116,7 +116,7 @@
+ 9
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-5-3-4,11-1-6
++5-3-4,11-1-4
+ SELECT @@gtid_slave_pos;
+ @@gtid_slave_pos
+ 
+@@ -139,7 +139,7 @@
+ 9
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-5-3-8,11-1-6
++5-3-8,11-1-4
+ SELECT @@gtid_slave_pos;
+ @@gtid_slave_pos
+ 
+@@ -152,7 +152,7 @@
+ 9
+ SELECT @@gtid_binlog_pos;
+ @@gtid_binlog_pos
+-11-1-6
++11-1-4
+ SELECT @@gtid_slave_pos;
+ @@gtid_slave_pos

@@ -1,0 +1,169 @@
+connection node_2;
+connection node_1;
+connection node_1;
+CREATE TABLE t1 (
+id INT PRIMARY KEY,
+data VARCHAR(100)
+) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1, 'cluster_data_1');
+INSERT INTO t1 VALUES (2, 'cluster_data_2');
+INSERT INTO t1 VALUES (3, 'cluster_data_3');
+# 2: Restart node 3 as wsrep node and join the cluster
+connection node_3;
+connection node_3;
+connection node_1;
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+7
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+11-1-6
+connection node_3;
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+7
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+11-1-6
+# 3: Restart with wsrep=OFF and add data to node3
+connection node_3;
+# restart: --wsrep-on=OFF
+connection node_1;
+connection node_3;
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+11-1-6
+CREATE TABLE t2 (
+id INT PRIMARY KEY,
+data VARCHAR(100)
+) ENGINE=InnoDB;
+INSERT INTO t2 VALUES (1, 'cluster_data_1');
+INSERT INTO t2 VALUES (2, 'cluster_data_2');
+INSERT INTO t2 VALUES (3, 'cluster_data_3');
+connection node_3;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+SELECT COUNT(*) FROM t2;
+COUNT(*)
+3
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+5-3-4,11-1-6
+connection node_1;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+SELECT COUNT(*) FROM t2;
+ERROR 42S02: Table 'test.t2' doesn't exist
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+8
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+11-1-6
+# 4: Restart node3 with wsrep=ON
+connection node_3;
+# Stopping standalone node 3
+connection node_1;
+connection node_1;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+SELECT COUNT(*) FROM t2;
+ERROR 42S02: Table 'test.t2' doesn't exist
+# node1: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+9
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+11-1-6
+SELECT @@gtid_slave_pos;
+@@gtid_slave_pos
+
+connection node_2;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+SELECT COUNT(*) FROM t2;
+ERROR 42S02: Table 'test.t2' doesn't exist
+connection node_3;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+SELECT COUNT(*) FROM t2;
+COUNT(*)
+3
+# node3: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+9
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+5-3-4,11-1-6
+SELECT @@gtid_slave_pos;
+@@gtid_slave_pos
+
+# 5: Add data on node3 with wsrep=OFF
+connection node_3;
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+9
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+5-3-4,11-1-6
+SELECT @@gtid_slave_pos;
+@@gtid_slave_pos
+
+SET SESSION wsrep_on = OFF;
+CREATE TABLE t3 (
+id INT PRIMARY KEY,
+data VARCHAR(100)
+) ENGINE=InnoDB;
+INSERT INTO t3 VALUES (1, 'cluster_data_1');
+INSERT INTO t3 VALUES (2, 'cluster_data_2');
+INSERT INTO t3 VALUES (3, 'cluster_data_3');
+SET SESSION wsrep_on = ON;
+connection node_3;
+SELECT COUNT(*) FROM t3;
+COUNT(*)
+3
+# node3 WSREP=OFF: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+9
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+5-3-8,11-1-6
+SELECT @@gtid_slave_pos;
+@@gtid_slave_pos
+
+connection node_1;
+SELECT COUNT(*) FROM t3;
+ERROR 42S02: Table 'test.t3' doesn't exist
+# node1 WSREP=OFF: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+VARIABLE_VALUE
+9
+SELECT @@gtid_binlog_pos;
+@@gtid_binlog_pos
+11-1-6
+SELECT @@gtid_slave_pos;
+@@gtid_slave_pos
+
+# 6: Cleanup
+connection node_1;
+DROP TABLE IF EXISTS t1, t2, t3;
+Warnings:
+Note	1051	Unknown table 'test.t2,test.t3'
+connection node_3;
+DROP TABLE IF EXISTS t1, t2, t3;
+Warnings:
+Note	1051	Unknown table 'test.t1,test.t2,test.t3'
+# restart: --wsrep-on=OFF
+connection node_1;

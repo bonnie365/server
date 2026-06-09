@@ -1,0 +1,38 @@
+--- galera_circular_replication.result
++++ galera_circular_replication,raft.reject
+@@ -73,7 +73,7 @@
+ 1
+ SELECT @@gtid_slave_pos,@@gtid_binlog_pos,@@gtid_current_pos;
+ @@gtid_slave_pos	@@gtid_binlog_pos	@@gtid_current_pos
+-0-4-1004,16-15-3002	0-4-1004,16-15-3002	0-4-1004,16-15-3002
++0-4-1004,16-15-4009	0-4-1004,16-15-4009	0-4-1004,16-15-4009
+ connection replica1;
+ # Waiting for data to replicate to replica
+ SELECT COUNT(*) AS EXPECT_4000 FROM t1;
+@@ -87,7 +87,7 @@
+ 1
+ SELECT @@gtid_slave_pos,@@gtid_binlog_pos,@@gtid_current_pos;
+ @@gtid_slave_pos	@@gtid_binlog_pos	@@gtid_current_pos
+-0-4-1004,16-15-3002	0-4-1004,16-15-3002	0-4-1004,16-15-3002
++0-4-1004,16-15-4009	0-4-1004,16-15-4009	0-4-1004,16-15-4009
+ connection node_2;
+ # Waiting for data to replicate to node_2
+ SELECT COUNT(*) AS EXPECT_4000 FROM t1;
+@@ -101,7 +101,7 @@
+ 1
+ SELECT @@gtid_slave_pos,@@gtid_binlog_pos,@@gtid_current_pos;
+ @@gtid_slave_pos	@@gtid_binlog_pos	@@gtid_current_pos
+-0-4-1004	0-4-1004,16-15-3002	0-4-1004,16-15-3002
++0-4-1004	0-4-1004,16-15-4009	0-4-1004,16-15-4009
+ connection primary2;
+ # Waiting for data to replicate to node_3
+ SELECT COUNT(*) AS EXPECT_4000 FROM t1;
+@@ -115,7 +115,7 @@
+ 1
+ SELECT @@gtid_slave_pos,@@gtid_binlog_pos,@@gtid_current_pos;
+ @@gtid_slave_pos	@@gtid_binlog_pos	@@gtid_current_pos
+-0-4-1004	0-4-1004,16-15-3002	0-4-1004,16-15-3002
++0-4-1004	0-4-1004,16-15-4009	0-4-1004,16-15-4009
+ connection primary1;
+ drop table t1;
+ # Wait until drop table is replicated on Galera

@@ -7,12 +7,22 @@
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 
-SELECT 1;
-
 --connection node_1
 call mtr.add_suppression('Process completed with error');
 call mtr.add_suppression('Notification command failed');
 call mtr.add_suppression('Unsafe characters in cluster member');
+
+# Disabled for Raft because of result content mismatch. This is
+# a wsrep-level test, so provider agnostic and Galera MTR provides
+# enough coverage for now. Enable and re-record if Galera provider
+# is retired. Note that skip must be done AFTER suppressions, the
+# error/warning messages are logged at cluster startup.
+--let $raft_skip_reason = Search count in result differs with Raft
+--source include/not_raft_plugin.inc
+
+SELECT 1;
+
+--connection node_1
 --let $datadir=`select @@datadir`
 
 --let $wait_condition = SELECT VARIABLE_VALUE = 'Synced' FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'WSREP_LOCAL_STATE_COMMENT'

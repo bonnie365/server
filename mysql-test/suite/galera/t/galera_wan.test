@@ -10,8 +10,8 @@
 --source include/have_innodb.inc
 --source include/force_restart.inc
 
---let $grp_skip_reason = GRP requires a separate segmentation test
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = RAFT requires a separate segmentation test
+--source include/not_raft_plugin.inc
 
 
 CALL mtr.add_suppression("WSREP: Stray state UUID msg: ");

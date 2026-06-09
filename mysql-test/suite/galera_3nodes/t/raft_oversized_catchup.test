@@ -1,0 +1,61 @@
+# Isolate node_3, drive 100 MiB of writes on node_1, re-attach node_3,
+# and assert it catches up via Raft AEC with no oversized-message
+# warning in its error log.
+--source include/have_raft_plugin.inc
+--source include/big_test.inc
+--source include/have_innodb.inc
+--let $galera_cluster_size = 3
+--source include/galera_cluster.inc
+
+--connection node_1
+CREATE TABLE t1 (id BIGINT PRIMARY KEY AUTO_INCREMENT, payload LONGBLOB)
+  ENGINE=InnoDB;
+
+# Isolate node_3.
+--connection node_3
+SET SESSION wsrep_sync_wait = 0;
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=1';
+--let $wait_condition = SELECT VARIABLE_VALUE = 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+# 50 x 2 MiB = 100 MiB, above the 64 MiB receiver cap.
+--connection node_1
+--let $i = 0
+--disable_query_log
+while ($i < 50)
+{
+  INSERT INTO t1 (payload) VALUES (REPEAT('x', 2 * 1024 * 1024));
+  --inc $i
+}
+--enable_query_log
+SELECT COUNT(*) AS rows_on_node_1 FROM t1;
+
+# Re-attach and wait for the row count to match.
+--connection node_3
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=0';
+--let $wait_timeout = 600
+--let $wait_condition = SELECT COUNT(*) = 50 FROM t1
+--source include/wait_condition.inc
+
+SET SESSION wsrep_sync_wait = DEFAULT;
+SELECT COUNT(*) AS rows_on_node_3 FROM t1;
+
+# No oversized-message warning on node_3 during this test.
+--let $assert_text = node_3 must not log "Failed to read message" during catch-up
+--let $assert_file = $MYSQLTEST_VARDIR/log/mysqld.3.err
+--let $assert_select = Failed to read message
+--let $assert_count = 0
+--let $assert_only_after = RAFT: Setting isolation to 1
+--source include/assert_grep.inc
+
+# No SST on node_3 during this test -- catch-up must have used Raft AEC.
+--let $assert_text = node_3 must not run SST during catch-up
+--let $assert_file = $MYSQLTEST_VARDIR/log/mysqld.3.err
+--let $assert_select = SST command:
+--let $assert_count = 0
+--let $assert_only_after = RAFT: Setting isolation to 1
+--source include/assert_grep.inc
+
+--connection node_1
+DROP TABLE t1;
+--source include/galera_end.inc

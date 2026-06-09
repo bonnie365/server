@@ -11,3 +11,6 @@ innodb-autoinc-lock-mode=2
 #galera_port=@OPT.port
 #ist_port=@OPT.port
 #sst_port=@OPT.port
+loose-raft-node-id=node1
+loose-raft-listen-port=#galera_port
+loose-raft-sst-listen-port=#ist_port

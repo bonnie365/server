@@ -22,3 +22,7 @@ FOUND 1 /Bad remote auth string. SST canceled./ in mysqld.1.err
 # restart
 call mtr.add_suppression(".*WSREP.*Will never receive state. Need to abort.");
 call mtr.add_suppression("WSREP_SST:");
+call mtr.add_suppression('Process completed with error: mariadb-raft-sst');
+call mtr.add_suppression('mariadb-raft-sst returned error');
+call mtr.add_suppression('Raft SST failed');
+call mtr.add_suppression('Aborting');

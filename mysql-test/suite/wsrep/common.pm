@@ -1,7 +1,7 @@
 package wsrep::common;
 
 use base qw(Exporter);
-our @EXPORT= qw(wsrep_not_ok);
+our @EXPORT= qw(wsrep_not_ok wsrep_skip_combinations);
 
 use File::Basename;
 use Memoize;
@@ -35,31 +35,38 @@ sub check_garbd_support() {
   $ENV{MTR_GARBD_EXE}= $garbd_exe if $garbd_exe;
 }
 
-sub check_galera_sst_support() {
-  $grpsst_exe= ::mtr_file_exists(
-      "$::bindir/plugin/galera_replication/craft/galera/server/src/galera-sst",
-      "$::path_client_bindir/galera-sst",
-      "/usr/bin/galera-sst");
-  if ($grpsst_exe) {
-    $ENV{MTR_GRPSST_EXE} = $grpsst_exe;
-    $ENV{PATH} = dirname($grpsst_exe) . ":$ENV{PATH}";
-    mtr_report(" - galera-sst found: $grpsst_exe");
+sub check_raft_sst_support() {
+  my $which_sst= which("mariadb-raft-sst"); chomp($which_sst);
+  $raft_sst_exe= ::mtr_file_exists(
+      "$::bindir/plugin/raft/craft/mariadb_raft/server/src/mariadb-raft-sst",
+      "$::path_client_bindir/mariadb-raft-sst",
+      $which_sst,
+      "/usr/bin/mariadb-raft-sst");
+  if ($raft_sst_exe) {
+    $ENV{MTR_RAFT_SST_EXE} = $raft_sst_exe;
+    $ENV{PATH} = dirname($raft_sst_exe) . ":$ENV{PATH}";
+    mtr_report(" - mariadb-raft-sst found: $raft_sst_exe");
   } else {
-    mtr_error("Galera Plugin GRP enabled but galera-sst not found");
+    mtr_error(" - mariadb-raft-sst not found");
   }
 }
 
-sub check_galera_server_support() {
-  $galera_server_exe= ::mtr_file_exists(
-      "$::bindir/plugin/galera_replication/craft/galera/server/src/galera-server",
-      "$::path_client_bindir/galera-server",
-      "/usr/bin/galera-server");
-  if ($galera_server_exe) {
-    $ENV{MTR_GALERA_SERVER_EXE} = $galera_server_exe;
-    $ENV{PATH} = dirname($galera_server_exe) . ":$ENV{PATH}";
-    mtr_report(" - galera-server found: $galera_server_exe");
+sub check_raft_server_support() {
+  my $which_server= which("mariadb-raft-server"); chomp($which_server);
+  $raft_server_exe= ::mtr_file_exists(
+      "$::bindir/plugin/raft/craft/mariadb_raft/server/src/mariadb-raft-server",
+      "$::path_client_bindir/mariadb-raft-server",
+      $which_server,
+      "/usr/bin/mariadb-raft-server");
+  if ($raft_server_exe) {
+    $ENV{MTR_RAFT_SERVER_EXE} = $raft_server_exe;
+    $ENV{PATH} = dirname($raft_server_exe) . ":$ENV{PATH}";
+    mtr_report(" - mariadb-raft-server found: $raft_server_exe");
+    check_raft_sst_support();
+  } elsif (defined $ENV{'WSREP_PROVIDER'} && $ENV{'WSREP_PROVIDER'} eq "raft") {
+    mtr_error("WSREP_PROVIDER=raft is set but mariadb-raft-server was not found");
   } else {
-    mtr_error("Galera Plugin GRP enabled but galera-server not found");
+    mtr_report(" - mariadb-raft-server not found, skipping Raft Plugin combinations");
   }
 }
 
@@ -101,8 +108,8 @@ sub check_wsrep_support() {
   $ENV{PATH}=dirname($ENV{XTRABACKUP}).":$ENV{PATH}" if $ENV{XTRABACKUP};
 
   # Check whether WSREP_PROVIDER environment variable is set.
-  if (defined $ENV{'WSREP_PROVIDER'} && $ENV{'WSREP_PROVIDER'} eq "grp") {
-    $file_wsrep_provider= "grp";
+  if (defined $ENV{'WSREP_PROVIDER'} && $ENV{'WSREP_PROVIDER'} eq "raft") {
+    $file_wsrep_provider= "raft";
   } elsif (defined $ENV{'WSREP_PROVIDER'}) {
     $file_wsrep_provider= "";
     if ($ENV{'WSREP_PROVIDER'} ne "none") {
@@ -134,10 +141,23 @@ sub check_wsrep_support() {
     }
   }
 
-  if ($file_wsrep_provider eq "grp") {
-    check_galera_sst_support();
-    check_galera_server_support();
+  check_raft_server_support();
+}
+
+# Decide which entries of the 'combinations' file to skip so that exactly
+# one provider combination is run, based on the selected WSREP_PROVIDER.
+#
+# By the time a suite's skip_combinations() runs, check_wsrep_support() has
+# already resolved $ENV{'WSREP_PROVIDER'} to either "raft" or a galera
+# provider library path (an explicitly set or auto-located library); the
+# "none" case has caused wsrep_not_ok() to skip the suite altogether. So we
+# run the 'raft' combination when WSREP_PROVIDER is "raft", and the 'galera'
+# combination otherwise.
+sub wsrep_skip_combinations() {
+  if (defined $ENV{'WSREP_PROVIDER'} && $ENV{'WSREP_PROVIDER'} eq "raft") {
+    return ['galera'];
   }
+  return ['raft'];
 }
 
 sub wsrep_not_ok() {
@@ -145,7 +165,7 @@ sub wsrep_not_ok() {
   return "WSREP is not compiled in" if not $::mysqld_variables{'wsrep-on'};
   check_wsrep_support();
 
-  if ($file_wsrep_provider ne "grp") {
+  if ($file_wsrep_provider ne "raft") {
     return "No wsrep provider library" unless $file_wsrep_provider;
     return wrong_wsrep_version() if wrong_wsrep_version();
   }

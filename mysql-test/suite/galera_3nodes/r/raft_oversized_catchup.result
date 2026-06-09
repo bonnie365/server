@@ -1,0 +1,26 @@
+connection node_3;
+connection node_2;
+connection node_1;
+connection node_1;
+CREATE TABLE t1 (id BIGINT PRIMARY KEY AUTO_INCREMENT, payload LONGBLOB)
+ENGINE=InnoDB;
+connection node_3;
+SET SESSION wsrep_sync_wait = 0;
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=1';
+connection node_1;
+SELECT COUNT(*) AS rows_on_node_1 FROM t1;
+rows_on_node_1
+50
+connection node_3;
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=0';
+SET SESSION wsrep_sync_wait = DEFAULT;
+SELECT COUNT(*) AS rows_on_node_3 FROM t1;
+rows_on_node_3
+50
+include/assert_grep.inc [node_3 must not log "Failed to read message" during catch-up]
+include/assert_grep.inc [node_3 must not run SST during catch-up]
+connection node_1;
+DROP TABLE t1;
+disconnect node_3;
+disconnect node_2;
+disconnect node_1;

@@ -285,13 +285,9 @@ static int apply_events(THD*        thd,
 
     if (!thd->variables.gtid_seq_no && wsrep_thd_is_toi(thd) &&
         (ev->get_type_code() == QUERY_EVENT))
-    { 
-      uint64 seqno= wsrep_gtid_server.seqno_inc();
-      thd->wsrep_current_gtid_seqno= seqno;
-      if (mysql_bin_log.is_open() && wsrep_gtid_mode)
-      { 
-        thd->variables.gtid_seq_no= seqno;
-      }
+    {
+      uint64 seqno= wsrep_assign_gtid_seqno(thd);
+      wsrep_set_binlog_gtid_vars(thd, seqno);
     }
 
     /* Statement-based replication requires InnoDB repeatable read

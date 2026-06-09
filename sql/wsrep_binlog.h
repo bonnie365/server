@@ -97,7 +97,7 @@ void wsrep_register_for_group_commit(THD *thd);
    The same as wsrep_register_for_group_commit(), except that it doesn't
    check for binlog on/off state.
  */
-void wsrep_grp_register_for_group_commit(wait_for_commit *wfc);
+void wsrep_raft_register_for_group_commit(wait_for_commit *wfc);
 
 /**
    Deregister THD from group commit. The wsrep_trx must be in committing state,
@@ -112,14 +112,47 @@ void wsrep_unregister_from_group_commit(THD *thd);
    The same as wsrep_unregister_from_group_commit(), except that it doesn't
    check for active WSREP transaction.
 */
-void wsrep_grp_unregister_from_group_commit(THD *thd);
+void wsrep_raft_unregister_from_group_commit(THD *thd);
 
 /**
    BF abort victim_thd if it is registered
-   for group commit. Note that with GRP the thd->wait_for_commit_ptr
+   for group commit. Note that with the Raft plugin the thd->wait_for_commit_ptr
    may be null during fragment storage operations and the thd->wsrep_wfc
    has been assigned to storage thread, so the BF abort happens
    via thd->wsrep_wfc.
 */
-void wsrep_grp_bf_abort_group_commit(THD *victim_thd);
+void wsrep_raft_bf_abort_group_commit(THD *victim_thd);
+
+/**
+   Interrupt all transactions waiting for commit order with an error.
+   This is called when error voting returns an error and the node
+   needs to abort.
+*/
+void wsrep_raft_interrupt_commit_order_waiters(int error);
+
+/**
+   Assign GTID sequence number for wsrep transaction.
+
+   This function handles the logic of assigning a GTID sequence number
+   to a transaction, either from wsrep_gtid_seq_no session variable
+   (if set and valid) or by incrementing the global wsrep_gtid_server
+   sequence number.
+
+   @param thd Thread object pointer
+   @return Assigned sequence number
+*/
+uint64 wsrep_assign_gtid_seqno(THD *thd);
+
+/**
+   Set GTID variables for binlog if wsrep_gtid_mode is enabled.
+
+   This function sets the GTID-related session variables
+   (gtid_seq_no, gtid_domain_id, server_id) if binlog is open
+   and wsrep_gtid_mode is enabled.
+
+   @param thd Thread object pointer
+   @param seqno Sequence number to assign
+*/
+void wsrep_set_binlog_gtid_vars(THD *thd, uint64 seqno);
+
 #endif /* WSREP_BINLOG_H */

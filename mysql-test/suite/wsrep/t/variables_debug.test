@@ -4,8 +4,8 @@
 --source include/have_debug.inc
 --source include/have_debug_sync.inc
 --source include/galera_have_debug_sync.inc
---let $grp_skip_reason = Galera Plugin does not export all status variables
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not export all status variables
+--source include/not_raft_plugin.inc
 
 --let $galera_version=26.4.27
 source include/check_galera_version.inc;

@@ -1,5 +1,6 @@
 # Test fragmentation over configuration changes
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = GCS fragmentation not supported by Raft Plugin
+--source include/not_raft_plugin.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 --source include/galera_have_debug_sync.inc

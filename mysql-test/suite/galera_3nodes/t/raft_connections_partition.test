@@ -1,0 +1,62 @@
+# This test verifies that a follower node which drops
+# temporarily from the cluster eventually re-establishes
+# connections to all other nodes in the cluster.
+--source include/have_raft_plugin.inc
+# The test takes long time to run because of timeouts need to be waited
+--source include/big_test.inc
+--source include/have_innodb.inc
+--let $galera_cluster_size = 3
+--source include/galera_cluster.inc
+
+# Wait for initial connection counts. The expected per-node count
+# (12 for a 3-node cluster) and the connection-mesh rationale live in
+# wait_raft_connections.inc.
+--let $raft_cluster_size = 3
+--source wait_raft_connections.inc
+--connection node_1
+--echo # Node 1
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+
+--connection node_2
+--echo # Node 2
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+
+--connection node_3
+--echo # Node 3
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+
+# Isolate node_3 temporarily and wait it to drop from the cluster
+# Note that the isolation drops also local unix connections, so
+# the recovery is not immediate after the isolation is ended,
+# raft non-Primary timer needs to be expire before all the connections
+# are re-established.
+
+SET SESSION wsrep_sync_wait = 0;
+
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=1';
+--let $wait_condition = SELECT VARIABLE_VALUE = 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition_with_debug.inc
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=0';
+
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition_with_debug.inc
+
+SET SESSION wsrep_sync_wait = DEFAULT;
+
+# Verify that all the connections on all of the nodes will eventually be
+# restored.
+--let $raft_cluster_size = 3
+--source wait_raft_connections.inc
+--connection node_1
+--echo # Node 1
+SELECT COUNT(*) AS `expect_12`  FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+
+--connection node_2
+--echo # Node 2
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+
+--connection node_3
+--echo # Node 3
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+
+--source include/galera_end.inc

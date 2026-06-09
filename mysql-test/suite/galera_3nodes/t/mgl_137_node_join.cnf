@@ -1,0 +1,14 @@
+# Use default setting for mysqld processes
+!include ../galera_3nodes.cnf
+
+[mysqld]
+wsrep_gtid_mode=ON
+wsrep_gtid_domain_id=11
+gtid_domain_id=5
+gtid_strict_mode=1
+
+log-bin
+log-slave-updates
+
+[mysqld.3]
+wsrep-on=OFF

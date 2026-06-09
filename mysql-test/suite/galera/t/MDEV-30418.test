@@ -36,6 +36,8 @@ select @@wsrep_slave_threads;
 show status like 'wsrep_cluster_size';
 show status like 'wsrep_cluster_status';
 call mtr.add_suppression("WSREP:.*");
+call mtr.add_suppression("RAFT: Failed to resolve cluster address");
+call mtr.add_suppression("RAFT: Failed to connect to cluster");
 
 # Restore original auto_increment_offset values.
 --source ../galera/include/auto_increment_offset_restore.inc

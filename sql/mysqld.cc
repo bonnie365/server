@@ -5463,11 +5463,11 @@ static int init_server_components()
       my_afree(tmp_path);
 
       /* Galera plugin needs SST before joining the group */
-      if (::strcmp(wsrep_provider, WSREP_PROVIDER_GALERA_REPLICATION) == 0)
+      if (::strcmp(wsrep_provider, WSREP_PROVIDER_RAFT) == 0)
       {
-        if (wsrep_grp_sst(&remaining_argc, &remaining_argv))
+        if (wsrep_raft_sst(&remaining_argc, &remaining_argv))
         {
-          WSREP_ERROR("Galera Plugin SST failed");
+          WSREP_ERROR("Raft SST failed");
           unireg_abort(1);
         }
       }
@@ -10373,7 +10373,7 @@ PSI_stage_info *all_server_stages[]=
 
 PSI_socket_key key_socket_tcpip, key_socket_unix, key_socket_client_connection;
 extern PSI_socket_key key_socket_wsrep;
-PSI_socket_key key_socket_grp;
+PSI_socket_key key_socket_raft;
 
 static PSI_socket_info all_server_sockets[]=
 {
@@ -10383,7 +10383,7 @@ static PSI_socket_info all_server_sockets[]=
 #ifdef WITH_WSREP
   ,
   { &key_socket_wsrep, "wsrep_connection", 0},
-  { &key_socket_grp, "grp_connection", 0},
+  { &key_socket_raft, "raft_connection", 0},
 #endif // WITH_WSREP
 };
 

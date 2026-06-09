@@ -41,7 +41,7 @@ typedef struct st_mysql_show_var SHOW_VAR;
 #include <deque>
 #include "wsrep_thd_info_history.h"
 
-#define WSREP_PROVIDER_GALERA_REPLICATION "grp"
+#define WSREP_PROVIDER_RAFT "raft"
 
 #define WSREP_UNDEFINED_TRX_ID ULONGLONG_MAX
 

@@ -1,0 +1,184 @@
+# This test validates node join/rejoin scenarios and data consistency in Galera
+# clusters. This test simulates a real-world scenarios where nodes temporarily
+# leave a cluster, operate independently, and then rejoin. It validates data
+# consistency, GTID tracking, and proper state synchronization during these
+# transitions.
+#
+# 1. Initial setup
+# 2. Node 3 joins cluster with wsrep=ON.
+#    Validate clean node joining and state transfer
+# 3. Restarts node 3 with wsrep=OFF (removes from cluster)
+#    Verifies data divergence: node 3 sees both t1 and t2, cluster sees only t1.
+# 4. Re-join cluster after divergence.
+#    Validate robust re-join mechanism and conflict resolution
+# 5. Tests SET SESSION wsrep_on = OFF/ON for temporary replication control
+# 6. Cleanup
+--source include/have_innodb.inc
+--let $galera_cluster_size=2
+--source include/galera_cluster.inc
+
+--let $galera_connection_name = node_3
+--let $galera_server_number = 3
+--source include/galera_connect.inc
+
+# 1: Add data to cluster
+--connection node_1
+CREATE TABLE t1 (
+    id INT PRIMARY KEY,
+   data VARCHAR(100)
+) ENGINE=InnoDB;
+
+INSERT INTO t1 VALUES (1, 'cluster_data_1');
+INSERT INTO t1 VALUES (2, 'cluster_data_2');
+INSERT INTO t1 VALUES (3, 'cluster_data_3');
+
+
+--echo # 2: Restart node 3 as wsrep node and join the cluster
+--connection node_3
+--source include/shutdown_mysqld.inc
+
+--connection node_3
+--let $start_mysqld_params = --wsrep-on=ON
+--source ../galera/include/start_mysqld.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+
+--connection node_3
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+
+
+--echo # 3: Restart with wsrep=OFF and add data to node3
+--connection node_3
+--source include/shutdown_mysqld.inc
+
+--let $restart_parameters = --wsrep-on=OFF
+--source include/start_mysqld.inc
+
+--connection node_1
+--source include/galera_wait_ready.inc
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+--connection node_3
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+
+CREATE TABLE t2 (
+    id INT PRIMARY KEY,
+    data VARCHAR(100)
+) ENGINE=InnoDB;
+
+INSERT INTO t2 VALUES (1, 'cluster_data_1');
+INSERT INTO t2 VALUES (2, 'cluster_data_2');
+INSERT INTO t2 VALUES (3, 'cluster_data_3');
+
+--connection node_3
+SELECT COUNT(*) FROM t1;
+SELECT COUNT(*) FROM t2;
+
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+
+--connection node_1
+SELECT COUNT(*) FROM t1;
+--error ER_NO_SUCH_TABLE
+SELECT COUNT(*) FROM t2;
+
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+
+
+--echo # 4: Restart node3 with wsrep=ON
+--connection node_3
+--echo # Stopping standalone node 3
+--source include/shutdown_mysqld.inc
+
+# Restart node 3 with wsrep enabled and point it at node1's Galera base port
+--let $start_mysqld_params = --wsrep-on=ON
+--source ../galera/include/start_mysqld.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+--connection node_1
+SELECT COUNT(*) FROM t1;
+--error ER_NO_SUCH_TABLE
+SELECT COUNT(*) FROM t2;
+
+--echo # node1: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+SELECT @@gtid_slave_pos;
+
+--connection node_2
+SELECT COUNT(*) FROM t1;
+--error ER_NO_SUCH_TABLE
+SELECT COUNT(*) FROM t2;
+
+--connection node_3
+SELECT COUNT(*) FROM t1;
+SELECT COUNT(*) FROM t2;
+
+--echo # node3: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+SELECT @@gtid_slave_pos;
+
+
+--echo # 5: Add data on node3 with wsrep=OFF
+--connection node_3
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+SELECT @@gtid_slave_pos;
+
+SET SESSION wsrep_on = OFF;
+CREATE TABLE t3 (
+    id INT PRIMARY KEY,
+    data VARCHAR(100)
+) ENGINE=InnoDB;
+
+INSERT INTO t3 VALUES (1, 'cluster_data_1');
+INSERT INTO t3 VALUES (2, 'cluster_data_2');
+INSERT INTO t3 VALUES (3, 'cluster_data_3');
+SET SESSION wsrep_on = ON;
+
+--connection node_3
+SELECT COUNT(*) FROM t3;
+
+--echo # node3 WSREP=OFF: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+SELECT @@gtid_slave_pos;
+
+--connection node_1
+--error ER_NO_SUCH_TABLE
+SELECT COUNT(*) FROM t3;
+
+--echo # node1 WSREP=OFF: wsrep_last_committed and gtid
+SELECT VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_last_committed';
+SELECT @@gtid_binlog_pos;
+SELECT @@gtid_slave_pos;
+
+
+--echo # 6: Cleanup
+--connection node_1
+DROP TABLE IF EXISTS t1, t2, t3;
+
+--connection node_3
+DROP TABLE IF EXISTS t1, t2, t3;
+--source include/shutdown_mysqld.inc
+
+--let $restart_parameters = --wsrep-on=OFF
+--source include/start_mysqld.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc

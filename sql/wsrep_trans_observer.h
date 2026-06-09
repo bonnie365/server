@@ -377,7 +377,7 @@ static inline int wsrep_before_prepare(THD* thd, bool all)
       wsrep_xid_init(&thd->wsrep_xid,
                      thd->wsrep_trx().ws_meta().gtid(),
                      wsrep_gtid_server.undefined(),
-                     thd->wsrep_grp_log_position);
+                     thd->wsrep_raft_log_position);
     }
   }
 
@@ -430,32 +430,15 @@ static inline int wsrep_before_commit(THD* thd, bool all)
     if (!thd->variables.gtid_seq_no &&
         (thd->wsrep_trx().ws_meta().flags() & wsrep::provider::flag::commit))
     {
-        uint64 seqno= 0;
-        if (thd->variables.wsrep_gtid_seq_no &&
-            thd->variables.wsrep_gtid_seq_no > wsrep_gtid_server.seqno())
-        {
-          seqno= thd->variables.wsrep_gtid_seq_no;
-          wsrep_gtid_server.seqno(thd->variables.wsrep_gtid_seq_no);
-        }
-        else
-        {
-          seqno= wsrep_gtid_server.seqno_inc();
-        }
-        thd->variables.wsrep_gtid_seq_no= 0;
-        thd->wsrep_current_gtid_seqno= seqno;
-        if (mysql_bin_log.is_open() && wsrep_gtid_mode)
-        {
-          thd->variables.gtid_seq_no= seqno;
-          thd->variables.gtid_domain_id= wsrep_gtid_server.domain_id;
-          thd->variables.server_id= wsrep_gtid_server.server_id;
-        }
+        uint64 seqno= wsrep_assign_gtid_seqno(thd);
+        wsrep_set_binlog_gtid_vars(thd, seqno);
     }
     if (!thd->wsrep_trx().is_xa())
     {
       wsrep_xid_init(&thd->wsrep_xid,
                      thd->wsrep_trx().ws_meta().gtid(),
                      wsrep_gtid_server.gtid(),
-                     thd->wsrep_grp_log_position);
+                     thd->wsrep_raft_log_position);
 
 #ifdef ENABLED_DEBUG_SYNC
       DBUG_EXECUTE_IF("wsrep_after_xid_init",

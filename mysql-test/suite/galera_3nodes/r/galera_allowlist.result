@@ -24,6 +24,7 @@ SELECT COUNT(*) = 2 FROM mysql.wsrep_allowlist;
 COUNT(*) = 2
 1
 connection node_3;
+SET @@global.wsrep_desync = 0;
 connection node_1;
 INSERT INTO mysql.wsrep_allowlist(ip) VALUES ('127.0.0.3');
 connection node_3;

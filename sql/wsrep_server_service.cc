@@ -18,7 +18,7 @@
 #include "wsrep_server_state.h"
 #include "wsrep_client_state.h"
 #include "wsrep_client_service.h"
-#include "wsrep_provider_grp.h"
+#include "wsrep_provider_raft.h"
 #include "wsrep_storage_service.h"
 #include "wsrep_high_priority_service.h"
 
@@ -221,7 +221,7 @@ void Wsrep_server_service::bootstrap()
     << wsrep::gtid::undefined();
   wsrep_set_SE_checkpoint(wsrep::gtid::undefined(),
                           wsrep_gtid_server.undefined(),
-                          current_thd->wsrep_grp_log_position);
+                          current_thd->wsrep_raft_log_position);
 }
 
 static std::atomic<bool> suppress_logging{false};
@@ -261,7 +261,7 @@ void Wsrep_server_service::log_view(
 {
   Wsrep_high_priority_service* applier=
     static_cast<Wsrep_high_priority_service*>(high_priority_service);
-  auto grp_log_position= applier ? applier->thd()->wsrep_grp_log_position : 0;
+  auto raft_log_position= applier ? applier->thd()->wsrep_raft_log_position : 0;
 
   /* Update global system variables */
   mysql_mutex_lock(&LOCK_global_system_variables);
@@ -303,7 +303,7 @@ void Wsrep_server_service::log_view(
         WSREP_DEBUG("New cluster UUID was generated, resetting position info");
         wsrep_set_SE_checkpoint(wsrep::gtid::undefined(),
                                 wsrep_gtid_server.undefined(),
-                                grp_log_position);
+                                raft_log_position);
         checkpoint_was_reset= true;
       }
 
@@ -335,7 +335,7 @@ void Wsrep_server_service::log_view(
       if (checkpoint_was_reset || last_committed != view.state_id().seqno())
       {
         wsrep_set_SE_checkpoint(view.state_id(), wsrep_gtid_server.gtid(),
-                                grp_log_position);
+                                raft_log_position);
       }
       DBUG_ASSERT(wsrep_get_SE_checkpoint<wsrep::gtid>().id() ==
                   view.state_id().id());
@@ -350,7 +350,7 @@ void Wsrep_server_service::log_view(
 
 void Wsrep_server_service::recover_streaming_appliers(wsrep::client_service& cs)
 {
-  if (get_provider_grp()) {
+  if (get_provider_raft()) {
     return;
   }
   Wsrep_client_service& client_service= static_cast<Wsrep_client_service&>(cs);
@@ -360,7 +360,7 @@ void Wsrep_server_service::recover_streaming_appliers(wsrep::client_service& cs)
 void Wsrep_server_service::recover_streaming_appliers(
   wsrep::high_priority_service& hs)
 {
-  if (get_provider_grp()) {
+  if (get_provider_raft()) {
     return;
   }
   Wsrep_high_priority_service& high_priority_service=
@@ -386,7 +386,7 @@ void Wsrep_server_service::set_position(wsrep::client_service& c WSREP_UNUSED,
 {
   /* GRP should never need to call this as there is no need to sync
      seqnos for write sets which have failed certification. */
-  DBUG_ASSERT(!get_provider_grp());
+  DBUG_ASSERT(!get_provider_raft());
   Wsrep_client_service& cs WSREP_UNUSED (static_cast<Wsrep_client_service&>(c));
   DBUG_ASSERT(cs.m_client_state.transaction().state()
               == wsrep::transaction::s_aborted);

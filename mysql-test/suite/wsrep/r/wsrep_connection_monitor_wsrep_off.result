@@ -8,7 +8,7 @@ show create table information_schema.wsrep_connections;
 Table	Create Table
 wsrep_connections	CREATE TEMPORARY TABLE `wsrep_connections` (
   `connection_id` bigint(21) unsigned NOT NULL,
-  `connection_scheme` varchar(3) NOT NULL,
+  `connection_scheme` varchar(8) NOT NULL,
   `local_address` varchar(256) NOT NULL,
   `remote_address` varchar(256) NOT NULL,
   `cipher` varchar(256) NOT NULL,

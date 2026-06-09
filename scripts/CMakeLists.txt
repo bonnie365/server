@@ -234,8 +234,20 @@ IF(UNIX AND NOT WITHOUT_SERVER)
       COMMAND chmod +x ${CMAKE_CURRENT_BINARY_DIR}/galera_new_cluster
       )
 
+    CONFIGURE_FILE(${CMAKE_CURRENT_SOURCE_DIR}/mariadb-new-cluster.sh
+      ${CMAKE_CURRENT_BINARY_DIR}/mariadb-new-cluster ESCAPE_QUOTES @ONLY)
+      EXECUTE_PROCESS(
+      COMMAND chmod +x ${CMAKE_CURRENT_BINARY_DIR}/mariadb-new-cluster
+      )
+
     INSTALL_SCRIPT(
       "${CMAKE_CURRENT_BINARY_DIR}/galera_new_cluster"
+      DESTINATION ${INSTALL_BINDIR}
+      COMPONENT Server
+      )
+
+    INSTALL_SCRIPT(
+      "${CMAKE_CURRENT_BINARY_DIR}/mariadb-new-cluster"
       DESTINATION ${INSTALL_BINDIR}
       COMPONENT Server
       )

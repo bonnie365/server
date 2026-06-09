@@ -44,4 +44,11 @@ push @::global_suppressions,
      qr+WSREP: Send action \{.* STATE_REQUEST\} returned -107 \((Transport endpoint|Socket) is not connected\)+,
    );
 
+sub which($) { return `sh -c "command -v $_[0]"` }
+
+sub skip_combinations {
+  $skip{'combinations'} = wsrep_skip_combinations();
+  %skip;
+}
+
 bless { };

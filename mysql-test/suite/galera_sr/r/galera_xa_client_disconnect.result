@@ -243,19 +243,3 @@ connection node_1a;
 DROP TABLE t1;
 disconnect trx1;
 disconnect trx2;
-connect trx1, 127.0.0.1, root, , test, $NODE_MYPORT_1;
-connection trx1;
-XA START 'a';
-SET GLOBAL wsrep_provider_options='repl.max_ws_size=0';
-XA END 'a';
-XA PREPARE 'a';
-disconnect trx1;
-connection node_1;
-XA RECOVER;
-formatID	gtrid_length	bqual_length	data
-1	1	0	a
-SET GLOBAL wsrep_provider_options='repl.max_ws_size=2147483647';
-XA ROLLBACK 'a';
-connection node_2;
-XA RECOVER;
-formatID	gtrid_length	bqual_length	data

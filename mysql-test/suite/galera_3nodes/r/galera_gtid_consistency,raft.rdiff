@@ -1,0 +1,113 @@
+--- galera_gtid_consistency.result
++++ galera_gtid_consistency,raft.reject
+@@ -22,17 +22,17 @@
+ # node_1
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-2
++gtid_binlog_pos	1111-1-5
+ connection node_2;
+ # node_2
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-2
++gtid_binlog_pos	1111-1-5
+ connection node_3;
+ # node_3
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-2
++gtid_binlog_pos	1111-1-5
+ connection node_1;
+ CALL insert_row('node1', 500);;
+ connection node_2;
+@@ -63,7 +63,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1703
++gtid_binlog_pos	1111-1-1707
+ connection node_2;
+ # GTID in node2
+ show variables like 'wsrep_gtid_domain_id';
+@@ -71,7 +71,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1703
++gtid_binlog_pos	1111-1-1707
+ connection node_3;
+ # GTID in node3
+ show variables like 'wsrep_gtid_domain_id';
+@@ -79,7 +79,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1703
++gtid_binlog_pos	1111-1-1707
+ # Shutdown node_3
+ connection node_3;
+ SET GLOBAL wsrep_provider_options = 'gmcast.isolate = 1';
+@@ -101,7 +101,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1754
++gtid_binlog_pos	1111-1-1760
+ connection node_2;
+ # GTID in node2
+ show variables like 'wsrep_gtid_domain_id';
+@@ -109,7 +109,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1754
++gtid_binlog_pos	1111-1-1760
+ connection node_3;
+ # GTID in node3
+ show variables like 'wsrep_gtid_domain_id';
+@@ -117,7 +117,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1754
++gtid_binlog_pos	1111-1-1760
+ # One by one shutdown all nodes
+ connection node_3;
+ # shutdown node_3
+@@ -135,7 +135,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1754
++gtid_binlog_pos	1111-1-1760
+ ANALYZE TABLE t2;
+ Table	Op	Msg_type	Msg_text
+ test.t2	analyze	status	Engine-independent statistics collected
+@@ -166,7 +166,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1956
++gtid_binlog_pos	1111-1-1968
+ connection node_2;
+ node2 GTID
+ show variables like 'wsrep_gtid_domain_id';
+@@ -174,7 +174,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1956
++gtid_binlog_pos	1111-1-1968
+ connection node_3;
+ node3 GTID
+ show variables like 'wsrep_gtid_domain_id';
+@@ -182,7 +182,7 @@
+ wsrep_gtid_domain_id	1111
+ show variables like '%gtid_binlog_pos%';
+ Variable_name	Value
+-gtid_binlog_pos	1111-1-1956
++gtid_binlog_pos	1111-1-1968
+ connection node_1;
+ table size in node1
+ SELECT COUNT(*) FROM t1;

@@ -1,6 +1,8 @@
 --source include/galera_cluster.inc
 --source include/have_ssl_communication.inc
 --source include/have_openssl.inc
+--let $raft_skip_reason= Raft does not support wsrep_provider_options
+--source include/not_raft_plugin.inc
 
 --let $wsrep_provider_options_orig = `SELECT @@wsrep_provider_options`
 

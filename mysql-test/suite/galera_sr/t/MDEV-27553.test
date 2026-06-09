@@ -5,10 +5,10 @@
 --source include/galera_cluster.inc
 --source include/have_debug.inc
 
---let $grp_skip_reason = No wsrep_schema for streaming log
+--let $raft_skip_reason = No wsrep_schema for streaming log
 # So the codepath where the debug instrumentation emulates
 # the failure does not get executed.
---source include/not_galera_plugin.inc
+--source include/not_raft_plugin.inc
 
 --let $node_1=node_1
 --let $node_2=node_2

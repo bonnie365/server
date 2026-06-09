@@ -10,6 +10,9 @@
 --source include/galera_have_debug_sync.inc
 # This could cause out of storage if run /dev/shm
 --source include/big_test.inc
+--let $raft_skip_reason = Raft Plugin does not have debug sync point recv_IST_after_apply_trx
+--source include/not_raft_plugin.inc
+
 
 # Save original auto_increment_offset values.
 --let $node_1=node_1

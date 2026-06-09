@@ -1,0 +1,30 @@
+#
+# MENT-1237: Assertion `i != streaming_clients_.end()' failed in
+# void wsrep::server_state::convert_streaming_client_to_applier(wsrep::client_state*)
+#
+# Disconnect after transaction size exceeded error on XA PREPARE
+#
+
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+--let $raft_skip_reason = Raft Plugin does not support wsrep provider options
+--source include/not_raft_plugin.inc
+
+--let $wsrep_max_ws_size_orig = `SELECT @@wsrep_max_ws_size`
+
+--connect trx1, 127.0.0.1, root, , test, $NODE_MYPORT_1
+--connection trx1
+XA START 'a';
+SET GLOBAL wsrep_provider_options='repl.max_ws_size=0';
+XA END 'a';
+XA PREPARE 'a';
+
+--disconnect trx1
+
+--connection node_1
+XA RECOVER;
+--eval SET GLOBAL wsrep_provider_options='repl.max_ws_size=$wsrep_max_ws_size_orig'
+XA ROLLBACK 'a';
+
+--connection node_2
+XA RECOVER;

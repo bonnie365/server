@@ -14,4 +14,9 @@ push @::global_suppressions,
      qr|WSREP: access file\(.*gvwstate.dat\) failed ?\(No such file or directory\)|,
    );
 
+sub skip_combinations {
+  $skip{'combinations'} = wsrep_skip_combinations();
+  %skip;
+}
+
 bless { };

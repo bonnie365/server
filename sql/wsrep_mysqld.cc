@@ -259,7 +259,7 @@ static PSI_file_info wsrep_files[]=
 PSI_thread_key key_wsrep_sst_joiner, key_wsrep_sst_donor,
   key_wsrep_rollbacker, key_wsrep_applier, key_wsrep_nbo_worker,
   key_wsrep_sst_joiner_monitor, key_wsrep_sst_donor_monitor,
-  key_grp_service_thread;
+  key_raft_service_thread;
 
 static PSI_thread_info wsrep_threads[]=
 {
@@ -271,7 +271,7 @@ static PSI_thread_info wsrep_threads[]=
  {&key_wsrep_sst_joiner_monitor, "wsrep_sst_joiner_monitor", PSI_FLAG_GLOBAL},
  {&key_wsrep_sst_donor_monitor, "wsrep_sst_donor_monitor", PSI_FLAG_GLOBAL},
  {&key_wsrep_cert_alert_thread, "wsrep_cert_alert_thread", PSI_FLAG_GLOBAL},
- {&key_grp_service_thread, "grp_service", PSI_FLAG_GLOBAL}
+ {&key_raft_service_thread, "raft_service", PSI_FLAG_GLOBAL}
 };
 
 #endif /* HAVE_PSI_INTERFACE */
@@ -832,6 +832,12 @@ int wsrep_init_server()
     It may still be overridden by donor's domain if SST/IST happens.
   */
   wsrep_gtid_server.domain_id= wsrep_gtid_domain_id;
+  if (strcmp(wsrep_provider, WSREP_NONE))
+  {
+    WSREP_INFO(
+      "Initializing '%s' replication provider for " MYSQL_COMPILATION_COMMENT,
+      wsrep_provider);
+  }
   try
   {
     Wsrep_status::init_once(wsrep_status_file);
@@ -1689,6 +1695,18 @@ bool wsrep_must_sync_wait (THD* thd, uint mask)
 
 bool wsrep_sync_wait (THD* thd, uint mask)
 {
+  /*
+    If FTWRL / BACKUP STAGE / BACKUP LOCK is active, write statements must
+    fail immediately with the proper error instead of entering wsrep causal
+    read waits (which can time out under provider pause).
+  */
+  if ((mask & (WSREP_SYNC_WAIT_BEFORE_INSERT_REPLACE |
+               WSREP_SYNC_WAIT_BEFORE_UPDATE_DELETE)) &&
+      thd->has_read_only_protection())
+  {
+    return true;
+  }
+
   if (wsrep_must_sync_wait(thd, mask))
   {
     WSREP_DEBUG("wsrep_sync_wait: thd->variables.wsrep_sync_wait= %u, "
@@ -3094,25 +3112,8 @@ static int wsrep_TOI_begin(THD *thd, const char *db, const char *table,
   else {
     if (!thd->variables.gtid_seq_no)
     {
-    uint64 seqno= 0;
-      if (thd->variables.wsrep_gtid_seq_no &&
-          thd->variables.wsrep_gtid_seq_no > wsrep_gtid_server.seqno())
-      {
-        seqno= thd->variables.wsrep_gtid_seq_no;
-        wsrep_gtid_server.seqno(thd->variables.wsrep_gtid_seq_no);
-      }
-      else
-      {
-        seqno= wsrep_gtid_server.seqno_inc();
-      }
-      thd->variables.wsrep_gtid_seq_no= 0;
-      thd->wsrep_current_gtid_seqno= seqno;
-      if (mysql_bin_log.is_open() && wsrep_gtid_mode)
-      {
-        thd->variables.gtid_seq_no= seqno;
-        thd->variables.gtid_domain_id= wsrep_gtid_server.domain_id;
-        thd->variables.server_id= wsrep_gtid_server.server_id;
-      }
+      uint64 seqno= wsrep_assign_gtid_seqno(thd);
+      wsrep_set_binlog_gtid_vars(thd, seqno);
     }
     ++wsrep_to_isolation;
     rc= 0;
@@ -3129,7 +3130,7 @@ static void wsrep_TOI_end(THD *thd) {
   wsrep_to_isolation--;
   wsrep::client_state& client_state(thd->wsrep_cs());
   DBUG_ASSERT(wsrep_thd_is_local_toi(thd));
-  WSREP_DEBUG("TO END: %lld: %s", client_state.toi_meta().seqno().get(),
+  WSREP_DEBUG("TOI END: %lld: %s", client_state.toi_meta().seqno().get(),
               wsrep_thd_query(thd));
 
   wsrep_gtid_server.signal_waiters(thd->wsrep_current_gtid_seqno, false);
@@ -3141,7 +3142,7 @@ static void wsrep_TOI_end(THD *thd) {
     thd->wsrep_last_written_gtid_seqno= thd->wsrep_current_gtid_seqno;
     wsrep_set_SE_checkpoint(client_state.toi_meta().gtid(),
                             wsrep_gtid_server.gtid(),
-                            thd->wsrep_grp_log_position);
+                            thd->wsrep_raft_log_position);
 
     if (thd->is_error() && !wsrep_must_ignore_error(thd))
     {
@@ -3156,11 +3157,11 @@ static void wsrep_TOI_end(THD *thd) {
 
     if (!ret)
     {
-      WSREP_DEBUG("TO END: %lld", client_state.toi_meta().seqno().get());
+      WSREP_DEBUG("Local TOI END: %lld", client_state.toi_meta().seqno().get());
     }
     else
     {
-      WSREP_WARN("TO isolation end failed for: %d, schema: %s, sql: %s",
+      WSREP_WARN("Local TO isolation end failed for: %d, schema: %s, sql: %s",
                  ret, (thd->db.str ? thd->db.str : "(null)"), wsrep_thd_query(thd));
     }
   }
@@ -3477,7 +3478,7 @@ void wsrep_NBO_end(THD *thd)
   {
     wsrep::client_state& cs(thd->wsrep_cs());
     wsrep_set_SE_checkpoint(cs.toi_meta().gtid(), wsrep_gtid_server.gtid(),
-                            thd->wsrep_grp_log_position);
+                            thd->wsrep_raft_log_position);
     wsrep::mutable_buffer err;
     if (thd->is_error() && !wsrep_must_ignore_error(thd))
     {
@@ -3655,11 +3656,11 @@ void wsrep_to_isolation_end(THD *thd)
   }
   else
   {
-   /* Applier or replaying threads just output TO END */
+   /* Applier or replaying threads just output TOI END */
    if (wsrep_debug)
    {
      wsrep::client_state& client_state(thd->wsrep_cs());
-     WSREP_DEBUG("%s TO END: %lld: %s",
+     WSREP_DEBUG("%s TOI END: %lld: %s",
                  is_replaying_connection(thd) ? "Replay" : "Apply",
                  client_state.toi_meta().seqno().get(),
                  wsrep_thd_query(thd));

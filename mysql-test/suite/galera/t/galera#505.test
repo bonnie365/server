@@ -1,7 +1,8 @@
 # galera#505 - Change of pc.weight wsrep param will be correctly stored in wsrep_provider_options variable
 
 --source include/galera_cluster.inc
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not support pc.weight provider option
+--source include/not_raft_plugin.inc
 
 --connection node_1
 

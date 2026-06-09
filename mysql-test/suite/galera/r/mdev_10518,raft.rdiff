@@ -1,0 +1,50 @@
+--- mdev_10518.result
++++ mdev_10518,raft.reject
+@@ -32,9 +32,9 @@
+ i
+ list of GTID variables :
+ gtid_domain_id	1
+-gtid_binlog_pos	4294967295-1-3
+-gtid_binlog_state	4294967295-1-3
+-gtid_current_pos	4294967295-1-3
++gtid_binlog_pos	4294967295-1-5
++gtid_binlog_state	4294967295-1-5
++gtid_current_pos	4294967295-1-5
+ gtid_slave_pos	
+ wsrep_gtid_domain_id	4294967295
+ wsrep_gtid_mode	1
+@@ -45,8 +45,8 @@
+ 1
+ list of GTID variables :
+ gtid_domain_id	2
+-gtid_binlog_pos	4294967295-1-3
+-gtid_binlog_state	4294967295-1-3
++gtid_binlog_pos	4294967295-1-5
++gtid_binlog_state	4294967295-1-5
+ gtid_current_pos	
+ gtid_slave_pos	
+ wsrep_gtid_domain_id	4294967295
+@@ -59,9 +59,9 @@
+ 1
+ list of GTID variables :
+ gtid_domain_id	1
+-gtid_binlog_pos	1-1-1,4294967295-1-3
+-gtid_binlog_state	1-1-1,4294967295-1-3
+-gtid_current_pos	1-1-1,4294967295-1-3
++gtid_binlog_pos	1-1-1,4294967295-1-5
++gtid_binlog_state	1-1-1,4294967295-1-5
++gtid_current_pos	1-1-1,4294967295-1-5
+ gtid_slave_pos	
+ wsrep_gtid_domain_id	4294967295
+ wsrep_gtid_mode	1
+@@ -71,8 +71,8 @@
+ i
+ list of GTID variables :
+ gtid_domain_id	2
+-gtid_binlog_pos	4294967295-1-3
+-gtid_binlog_state	4294967295-1-3
++gtid_binlog_pos	4294967295-1-5
++gtid_binlog_state	4294967295-1-5
+ gtid_current_pos	
+ gtid_slave_pos	
+ wsrep_gtid_domain_id	4294967295

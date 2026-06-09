@@ -4,7 +4,8 @@
 # Initial SST happens via mariabackup, so there is not much to do in the body
 # of the test
 #
-
+--let $raft_skip_reason = MGL-240 Raft SST util hangs
+--source include/not_raft_plugin.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 --source include/have_mariabackup.inc
@@ -67,3 +68,11 @@ call mtr.add_suppression("WSREP: Illegal character in variable:");
 
 call mtr.add_suppression(".*WSREP.*Will never receive state. Need to abort.");
 call mtr.add_suppression("WSREP_SST:");
+# Raft-provider equivalents of the wsrep_sst_mariabackup joiner-side
+# failures above: when the donor rejects the cert the joiner's
+# mariadb-raft-sst exits non-zero and the joiner mariadbd aborts. Expected
+# by this test.
+call mtr.add_suppression('Process completed with error: mariadb-raft-sst');
+call mtr.add_suppression('mariadb-raft-sst returned error');
+call mtr.add_suppression('Raft SST failed');
+call mtr.add_suppression('Aborting');

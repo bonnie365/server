@@ -6,7 +6,8 @@
 
 --source include/big_test.inc
 --source include/galera_cluster.inc
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not support pc.weight provider option
+--source include/not_raft_plugin.inc
 
 --connection node_1
 SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_weight';

@@ -6,8 +6,6 @@
 --source include/big_test.inc
 --source include/have_debug.inc
 --source include/have_debug_sync.inc
---let $grp_skip_reason = NBO not supported by Galera Plugin
---source include/not_galera_plugin.inc
 
 --let $galera_connection_name = node_3
 --let $galera_server_number = 3
@@ -83,5 +81,8 @@ CALL mtr.add_suppression("WSREP: exception from gcomm, backend must be restarted
 CALL mtr.add_suppression("WSREP: closing during nonblocking operation.");
 CALL mtr.add_suppression("WSREP: discarding [0-9]* message");
 CALL mtr.add_suppression("WSREP: TO isolation failed for NBO phase two.*");
+CALL mtr.add_suppression("RAFT: Caught exception: Isolation/disconnect");
+CALL mtr.add_suppression("RAFT: Exiting with error, writing crash dump to");
+CALL mtr.add_suppression("WSREP: Raft service thread returned 1");
 
 --source ../galera/include/auto_increment_offset_restore.inc

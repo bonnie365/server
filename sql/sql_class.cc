@@ -809,7 +809,7 @@ THD::THD(my_thread_id id, bool is_wsrep_applier)
                         wsrep::client_id(thread_id)),
    wsrep_applier_service(NULL),
    wsrep_wfc(),
-   wsrep_grp_log_position(0)
+   wsrep_raft_log_position(0)
 #endif /*WITH_WSREP */
 {
   variables= {};

@@ -22,5 +22,6 @@ wsrep_cluster_status	Disconnected
 call mtr.add_suppression("WSREP: .*Invalid backend URI");
 call mtr.add_suppression("WSREP: gcs connect failed: Invalid argument");
 call mtr.add_suppression(".*: Failed to connect");
+call mtr.add_suppression("RAFT: Failed to resolve cluster address");
 disconnect node_2;
 disconnect node_1;

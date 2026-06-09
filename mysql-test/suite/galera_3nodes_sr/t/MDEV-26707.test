@@ -19,9 +19,9 @@
 --source include/galera_cluster.inc
 --source include/have_debug_sync.inc
 
---let $grp_skip_reason = View is not possible with GRP
+--let $raft_skip_reason = View is not possible with RAFT
 # This test contains a step where nodes 1 and 3 are in two node non-primary view.
---source include/not_galera_plugin.inc
+--source include/not_raft_plugin.inc
 
 --connect node_1a, 127.0.0.1, root, , test, $NODE_MYPORT_1
 --connect node_2a, 127.0.0.1, root, , test, $NODE_MYPORT_2

@@ -5,8 +5,6 @@
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
---let $grp_skip_reason = XA not supported by Galera Plugin
---source include/not_galera_plugin.inc
 
 --connect node_1a, 127.0.0.1, root, , test, $NODE_MYPORT_1
 --connect node_2a, 127.0.0.1, root, , test, $NODE_MYPORT_2
@@ -15,12 +13,6 @@
 --let $node_1=node_1
 --let $node_2=node_2
 --source ../galera/include/auto_increment_offset_save.inc
-
---connection node_1
-SET GLOBAL wsrep_provider_options = 'pc.ignore_sb=true';
-
---connection node_2
-SET GLOBAL wsrep_provider_options = 'pc.ignore_sb=true';
 
 CREATE TABLE t1 (f1 INTEGER PRIMARY KEY) Engine=InnoDB;
 INSERT INTO t1 VALUES (1);
@@ -115,12 +107,8 @@ XA ROLLBACK 'test';
 #
 # Cleanup
 #
---connection node_1
-SET GLOBAL wsrep_provider_options = 'pc.ignore_sb=false';
-
 --connection node_2
 DROP TABLE t1;
-SET GLOBAL wsrep_provider_options = 'pc.ignore_sb=false';
 
 call mtr.add_suppression('Found 1 prepared XA transactions');
 call mtr.add_suppression('Discovered discontinuity in recovered wsrep transaction XIDs\\.');

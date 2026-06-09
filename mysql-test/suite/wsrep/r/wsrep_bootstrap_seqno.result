@@ -1,0 +1,23 @@
+CREATE TABLE t1 (f1 INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1);
+INSERT INTO t1 VALUES (2);
+INSERT INTO t1 VALUES (3);
+# Wsrep GTID seqno before shutdown is at least 3
+include/assert.inc [Wsrep GTID seqno before shutdown >= 3]
+Performing --wsrep-recover ...
+Using --wsrep-start-position when starting mysqld ...
+SELECT * FROM t1;
+f1
+1
+2
+3
+include/assert.inc [Wsrep GTID seqno after bootstrap >= seqno before shutdown]
+INSERT INTO t1 VALUES (4);
+include/assert.inc [Wsrep GTID seqno advances after INSERT]
+SELECT * FROM t1;
+f1
+1
+2
+3
+4
+DROP TABLE t1;

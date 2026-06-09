@@ -208,6 +208,7 @@ bool wsrep_get_SE_checkpoint(XID& xid)
 
 static bool wsrep_get_SE_checkpoint_common(XID& xid)
 {
+  wsrep_xid_init(&xid);
   if (wsrep_get_SE_checkpoint(xid))
   {
     return FALSE;

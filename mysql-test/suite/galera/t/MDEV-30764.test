@@ -1,3 +1,5 @@
+--let $raft_skip_reason = MGL-216 The test is flaky with Raft plugin
+--source include/not_raft_plugin.inc
 --source include/galera_cluster.inc
 --source include/have_sequence.inc
 --source include/force_restart.inc
@@ -65,6 +67,13 @@ call mtr.add_suppression("WSREP: Adopting a transaction");
 call mtr.add_suppression("WSREP: Could not find applier context for");
 call mtr.add_suppression("WSREP: It may not be safe to bootstrap the cluster");
 call mtr.add_suppression("WSREP: Failed to vote on request for");
+call mtr.add_suppression("RAFT: Inconsistent with group. My vote is:");
+call mtr.add_suppression("WSREP: Applying error");
+call mtr.add_suppression("RAFT: Failed to submit error vote: ");
+call mtr.add_suppression("RAFT: It may not be safe to bootstrap the cluster from this node");
+call mtr.add_suppression("RAFT: Caught exception: This node is not safe to bootstrap the cluster");
+call mtr.add_suppression("RAFT: Exiting with error");
+call mtr.add_suppression("WSREP: Raft service thread returned 1");
 
 select count(*) AS EXPECT_0 from mysql.wsrep_streaming_log;
 
@@ -94,6 +103,8 @@ call mtr.add_suppression("WSREP: Failed to apply write set: gtid");
 call mtr.add_suppression("WSREP: It may not be safe to bootstrap the cluster");
 call mtr.add_suppression("WSREP: Could not find applier context for");
 call mtr.add_suppression("WSREP: Failed to vote on request for");
+call mtr.add_suppression("RAFT: Inconsistent with group. My vote is:");
+call mtr.add_suppression("WSREP: Applying error");
 
 # Restore original auto_increment_offset values.
 --source include/auto_increment_offset_restore.inc

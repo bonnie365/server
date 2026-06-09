@@ -1,0 +1,545 @@
+connection node_2;
+connection node_1;
+connect node_3, 127.0.0.1, root, , test, $NODE_MYPORT_3;
+connect node_4, 127.0.0.1, root, , test, $NODE_MYPORT_4;
+connect node_5, 127.0.0.1, root, , test, $NODE_MYPORT_5;
+connect node_6, 127.0.0.1, root, , test, $NODE_MYPORT_6;
+connection node_1;
+connection node_2;
+connection node_3;
+connection node_4;
+connection node_6;
+connection node_1;
+SHOW VARIABLES LIKE 'galera%';
+Variable_name	Value
+CREATE TABLE t1(c1 INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, c2 INTEGER);
+INSERT INTO t1(c2) select * from seq_1_to_100;
+ALTER TABLE t1 ADD COLUMN t3 INTEGER;
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node1
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_3;
+SHOW VARIABLES LIKE 'galera%';
+Variable_name	Value
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node3
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_4;
+SHOW VARIABLES LIKE 'galera%';
+Variable_name	Value
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node4
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+connection node_5;
+SHOW VARIABLES LIKE 'galera%';
+Variable_name	Value
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node5
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+connection node_6;
+SHOW VARIABLES LIKE 'galera%';
+Variable_name	Value
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node6
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+connection node_2;
+SHOW VARIABLES LIKE 'galera%';
+Variable_name	Value
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node2
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+# Shutdown node_2
+connection node_1;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_200 FROM t1;
+EXPECT_200
+200
+connection node_3;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_300 FROM t1;
+EXPECT_300
+300
+connection node_6;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_400 FROM t1;
+EXPECT_400
+400
+connection node_2;
+# Restart node_2
+# restart
+connection node_1;
+connection node_2;
+SELECT COUNT(*) AS EXPECT_400 FROM t1;
+EXPECT_400
+400
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node2
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+INSERT INTO t1(c2) select * from seq_1_to_100;
+connection node_2;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_600 FROM t1;
+EXPECT_600
+600
+connection node_6;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_700 FROM t1;
+EXPECT_700
+700
+connection node_5;
+# Shutdown node_5
+connection node_1;
+SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
+VARIABLE_VALUE
+5
+INSERT INTO t1(c2) select * from seq_1_to_100;
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node1
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_6;
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node6
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+INSERT INTO t1(c2) select * from seq_1_to_100;
+connection node_5;
+# Restart node_5
+# restart
+connection node_1;
+connection node_5;
+SELECT COUNT(*) AS EXPECT_900 FROM t1;
+EXPECT_900
+900
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1000 FROM t1;
+EXPECT_1000
+1000
+connection node_4;
+SELECT COUNT(*) AS EXPECT_1000 FROM t1;
+EXPECT_1000
+1000
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node4
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1100 FROM t1;
+EXPECT_1100
+1100
+connection node_1;
+SELECT COUNT(*) AS EXPECT_1100 FROM t1;
+EXPECT_1100
+1100
+connection node_3;
+SELECT COUNT(*) AS EXPECT_1100 FROM t1;
+EXPECT_1100
+1100
+connection node_5;
+SELECT COUNT(*) AS EXPECT_1100 FROM t1;
+EXPECT_1100
+1100
+connection node_4;
+# desync representative
+connection node_1;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1200 FROM t1;
+EXPECT_1200
+1200
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node1
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_5;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1300 FROM t1;
+EXPECT_1300
+1300
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node5
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+connection node_4;
+# Restart node_4
+# restart
+connection node_1;
+SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
+VARIABLE_VALUE
+6
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1400 FROM t1;
+EXPECT_1400
+1400
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node1
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_4;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1500 FROM t1;
+EXPECT_1500
+1500
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node4
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+connection node_2;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1600 FROM t1;
+EXPECT_1600
+1600
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node2
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_1;
+# Restart node_1
+connection node_2;
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node2
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1700 FROM t1;
+EXPECT_1700
+1700
+connection node_3;
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node3
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1800 FROM t1;
+EXPECT_1800
+1800
+connection node_4;
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_1900 FROM t1;
+EXPECT_1900
+1900
+connection node_1;
+# restart node_1
+# restart: with restart_parameters
+connection node_2;
+connection node_6;
+connection node_5;
+connection node_4;
+connection node_3;
+connection node_2;
+connection node_1;
+connection node_1;
+SELECT COUNT(*) AS EXPECT_1900 FROM t1;
+EXPECT_1900
+1900
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_2000 FROM t1;
+EXPECT_2000
+2000
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node1
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_3;
+SELECT COUNT(*) AS EXPECT_2000 FROM t1;
+EXPECT_2000
+2000
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_2100 FROM t1;
+EXPECT_2100
+2100
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node3
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_2;
+SELECT COUNT(*) AS EXPECT_2100 FROM t1;
+EXPECT_2100
+2100
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_2200 FROM t1;
+EXPECT_2200
+2200
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node2
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_1;
+SELECT COUNT(*) AS EXPECT_2200 FROM t1;
+EXPECT_2200
+2200
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_2300 FROM t1;
+EXPECT_2300
+2300
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node1
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	east-us
+connection node_6;
+SELECT COUNT(*) AS EXPECT_2300 FROM t1;
+EXPECT_2300
+2300
+INSERT INTO t1(c2) select * from seq_1_to_100;
+SELECT COUNT(*) AS EXPECT_2400 FROM t1;
+EXPECT_2400
+2400
+show status like 'raft_node_id';
+Variable_name	Value
+Raft_node_id	node6
+show status like 'raft_segment_id';
+Variable_name	Value
+Raft_segment_id	west-us
+connection node_1;
+SELECT COUNT(*) AS EXPECT_2400 FROM t1;
+EXPECT_2400
+2400
+SELECT JSON_VALUE(SERVER_STATUS_JSON, '$.io_service.segment_router.local_segment')
+AS local_segment,
+CASE WHEN JSON_TYPE(JSON_EXTRACT(SERVER_STATUS_JSON,
+'$.io_service.segment_router.representatives')) = 'ARRAY'
+       THEN JSON_LENGTH(JSON_EXTRACT(SERVER_STATUS_JSON,
+'$.io_service.segment_router.representatives'))
+ELSE 0
+END AS representatives_count FROM INFORMATION_SCHEMA.RAFT_STATUS;
+local_segment	representatives_count
+east-us	1
+SELECT JSON_PRETTY(JSON_EXTRACT(SERVER_STATUS_JSON, '$.io_service.segment_router.peers'))
+FROM INFORMATION_SCHEMA.RAFT_STATUS;
+JSON_PRETTY(JSON_EXTRACT(SERVER_STATUS_JSON, '$.io_service.segment_router.peers'))
+[
+    {
+        "id": "node2",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node3",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node4",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node5",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node6",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    }
+]
+SELECT JSON_VALUE(PLUGIN_STATUS_JSON, '$.io_service.segment_router.local_segment')
+AS local_segment,
+CASE WHEN JSON_TYPE(JSON_EXTRACT(PLUGIN_STATUS_JSON,
+'$.io_service.segment_router.representatives')) = 'ARRAY'
+       THEN JSON_LENGTH(JSON_EXTRACT(PLUGIN_STATUS_JSON,
+'$.io_service.segment_router.representatives'))
+ELSE 0
+END AS representatives_count FROM INFORMATION_SCHEMA.RAFT_STATUS;
+local_segment	representatives_count
+east-us	1
+SELECT JSON_PRETTY(JSON_EXTRACT(PLUGIN_STATUS_JSON, '$.io_service.segment_router.peers'))
+FROM INFORMATION_SCHEMA.RAFT_STATUS;
+JSON_PRETTY(JSON_EXTRACT(PLUGIN_STATUS_JSON, '$.io_service.segment_router.peers'))
+[
+    {
+        "id": "node1",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "2"
+    },
+    {
+        "id": "node2",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node3",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node4",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node5",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node6",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    }
+]
+connection node_6;
+SELECT JSON_VALUE(SERVER_STATUS_JSON, '$.io_service.segment_router.local_segment')
+AS local_segment,
+CASE WHEN JSON_TYPE(JSON_EXTRACT(SERVER_STATUS_JSON,
+'$.io_service.segment_router.representatives')) = 'ARRAY'
+       THEN JSON_LENGTH(JSON_EXTRACT(SERVER_STATUS_JSON,
+'$.io_service.segment_router.representatives'))
+ELSE 0
+END AS representatives_count FROM INFORMATION_SCHEMA.RAFT_STATUS;
+local_segment	representatives_count
+west-us	1
+SELECT JSON_PRETTY(JSON_EXTRACT(SERVER_STATUS_JSON, '$.io_service.segment_router.peers'))
+FROM INFORMATION_SCHEMA.RAFT_STATUS;
+JSON_PRETTY(JSON_EXTRACT(SERVER_STATUS_JSON, '$.io_service.segment_router.peers'))
+[
+    {
+        "id": "node1",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node2",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node3",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node4",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node5",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    }
+]
+SELECT JSON_VALUE(PLUGIN_STATUS_JSON, '$.io_service.segment_router.local_segment')
+AS local_segment,
+CASE WHEN JSON_TYPE(JSON_EXTRACT(PLUGIN_STATUS_JSON,
+'$.io_service.segment_router.representatives')) = 'ARRAY'
+       THEN JSON_LENGTH(JSON_EXTRACT(PLUGIN_STATUS_JSON,
+'$.io_service.segment_router.representatives'))
+ELSE 0
+END AS representatives_count FROM INFORMATION_SCHEMA.RAFT_STATUS;
+local_segment	representatives_count
+west-us	1
+SELECT JSON_PRETTY(JSON_EXTRACT(PLUGIN_STATUS_JSON, '$.io_service.segment_router.peers'))
+FROM INFORMATION_SCHEMA.RAFT_STATUS;
+JSON_PRETTY(JSON_EXTRACT(PLUGIN_STATUS_JSON, '$.io_service.segment_router.peers'))
+[
+    {
+        "id": "node1",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node2",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node3",
+        "segment_id": "east-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node4",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node5",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "1"
+    },
+    {
+        "id": "node6",
+        "segment_id": "west-us",
+        "service_type": "server",
+        "ref_count": "2"
+    }
+]
+connection node_1;
+DROP TABLE t1;
+disconnect node_3;
+disconnect node_4;
+disconnect node_5;
+disconnect node_6;
+disconnect node_2;
+disconnect node_1;

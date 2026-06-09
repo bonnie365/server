@@ -71,6 +71,28 @@ push @::global_suppressions,
      qr|WSREP: Failed to report last committed|,
      qr|bytes freed by|,
      qr|WSREP: open file.*|,
+     # Raft specific suppressions
+     # Disconnect warning is frequently seen it tests which shut down
+     # Raft service while the cluster is partitioned.
+     qr|RAFT: Disconnect: remove_from_cluster:|,
+     # The managed raft-server logs SSL transport warnings (read errors,
+     # handshake failures, connection resets) when a peer connection is
+     # closed mid-handshake or torn down, e.g. nodes shutting down or
+     # partitioned. This is benign cluster-comms noise.
+     qr/raft-server: SSL .*(error|failed)/,
+     # A broken pipe on the peer socket surfaces as an "Additional SSL
+     # error" when a connection is torn down (e.g. nodes shutting down or
+     # partitioned). Same benign cluster-comms noise as above.
+     qr/raft-server: Additional SSL error:/,
+     # Certifier recovery after IST/SST may reference a log index already
+     # compacted away; benign recovery noise.
+     qr/raft-server: Could not find log index low .* while recovering certifier/,
+     # A client session may be gone by the time its result is delivered,
+     # e.g. after node kills or shutdowns; benign.
+     qr/raft-server: .*No client session found for result/,
+     # Remove-from-cluster can fail when the cluster is shutting down or
+     # partitioned (same scenario as the Disconnect suppression above).
+     qr/raft-server: Remove from cluster failed:/,
    );
 
 sub which($) { return `sh -c "command -v $_[0]"` }
@@ -101,6 +123,9 @@ sub skip_combinations {
 
   $skip{'include/have_pkill.inc'} = "Need 'pkill' utility"
             unless which("pkill");
+
+  $skip{'combinations'} = wsrep_skip_combinations();
+
 
   %skip;
 }

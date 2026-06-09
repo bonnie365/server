@@ -20,7 +20,7 @@
 #include "wsrep_xid.h"
 #include "wsrep_trans_observer.h"
 #include "wsrep_server_state.h"
-#include "wsrep_provider_grp.h"
+#include "wsrep_provider_raft.h"
 
 #include "sql_class.h" /* THD */
 #include "transaction.h"
@@ -338,7 +338,7 @@ int Wsrep_high_priority_service::commit(const wsrep::ws_handle& ws_handle,
   if (m_applier_thd)
   {
       m_thd->wait_for_commit_ptr= m_applier_thd->wait_for_commit_ptr;
-      m_thd->wsrep_grp_log_position= m_applier_thd->wsrep_grp_log_position;
+      m_thd->wsrep_raft_log_position= m_applier_thd->wsrep_raft_log_position;
       m_applier_thd->wait_for_commit_ptr= nullptr;
   }
 
@@ -496,7 +496,7 @@ int Wsrep_high_priority_service::apply_toi(const wsrep::ws_meta& ws_meta,
   wsrep_gtid_server.signal_waiters(thd->wsrep_current_gtid_seqno, false);
   wsrep_set_SE_checkpoint(client_state.toi_meta().gtid(),
                           wsrep_gtid_server.gtid(),
-                          m_thd->wsrep_grp_log_position);
+                          m_thd->wsrep_raft_log_position);
 
   must_exit_= check_exit_status();
 
@@ -547,6 +547,15 @@ int Wsrep_high_priority_service::log_dummy_write_set(const wsrep::ws_handle& ws_
 
   if (ws_meta.ordered())
   {
+    /* Steal GRP related context from applier thread which handled GRP
+       write set event. */
+    if (m_applier_thd && m_applier_thd->wait_for_commit_ptr)
+    {
+      m_thd->wait_for_commit_ptr= m_applier_thd->wait_for_commit_ptr;
+      m_thd->wsrep_raft_log_position= m_applier_thd->wsrep_raft_log_position;
+      m_applier_thd->wait_for_commit_ptr= nullptr;
+    }
+
     wsrep::client_state& cs(m_thd->wsrep_cs());
     if (!cs.transaction().active())
     {
@@ -562,7 +571,7 @@ int Wsrep_high_priority_service::log_dummy_write_set(const wsrep::ws_handle& ws_
       cs.after_rollback();
     }
 
-    if (!WSREP_EMULATE_BINLOG(m_thd) && !get_provider_grp())
+    if (!WSREP_EMULATE_BINLOG(m_thd) && !get_provider_raft())
     {
       wsrep_register_for_group_commit(m_thd);
       /* wait_for_prior_commit() ensures that all preceding transactions
@@ -579,9 +588,9 @@ int Wsrep_high_priority_service::log_dummy_write_set(const wsrep::ws_handle& ws_
 
     WSREP_DEBUG("checkpointing dummy write set %lld", ws_meta.seqno().get());
     wsrep_set_SE_checkpoint(ws_meta.gtid(), wsrep_gtid_server.gtid(),
-                            m_thd->wsrep_grp_log_position);
+                            m_thd->wsrep_raft_log_position);
 
-    if (!WSREP_EMULATE_BINLOG(m_thd) && !get_provider_grp())
+    if (!WSREP_EMULATE_BINLOG(m_thd) && !get_provider_raft())
     {
       wsrep_unregister_from_group_commit(m_thd);
     }
@@ -822,7 +831,7 @@ int Wsrep_applier_service::apply_nbo_begin(const wsrep::ws_meta& ws_meta,
     if (!ws_meta.gtid().is_undefined())
     {
       wsrep_set_SE_checkpoint(ws_meta.gtid(),wsrep_gtid_server.gtid(),
-                              m_thd->wsrep_grp_log_position);
+                              m_thd->wsrep_raft_log_position);
     }
     must_exit_= check_exit_status();
     DBUG_RETURN(0);
@@ -857,7 +866,7 @@ int Wsrep_applier_service::apply_nbo_begin(const wsrep::ws_meta& ws_meta,
   if (!ws_meta.gtid().is_undefined())
   {
     wsrep_set_SE_checkpoint(ws_meta.gtid(), wsrep_gtid_server.gtid(),
-                            m_thd->wsrep_grp_log_position);
+                            m_thd->wsrep_raft_log_position);
   }
   must_exit_= check_exit_status();
 

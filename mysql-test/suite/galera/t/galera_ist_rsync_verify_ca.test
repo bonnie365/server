@@ -3,8 +3,8 @@
 --source include/have_innodb.inc
 --source include/have_stunnel.inc
 
---let $grp_skip_reason = No IST
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = No IST
+--source include/not_raft_plugin.inc
 
 --let $node_1=node_1
 --let $node_2=node_2

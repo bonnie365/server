@@ -21,6 +21,7 @@
 #include "log_event.h"
 #include "wsrep_applier.h"
 #include "wsrep_mysqld.h"
+#include "wsrep_provider_raft.h"
 
 #include "transaction.h"
 
@@ -398,7 +399,7 @@ void wsrep_register_for_group_commit(THD *thd)
   wsrep_do_register_for_group_commit(&thd->wsrep_wfc);
 }
 
-void wsrep_grp_register_for_group_commit(wait_for_commit *wfc)
+void wsrep_raft_register_for_group_commit(wait_for_commit *wfc)
 {
   wsrep_do_register_for_group_commit(wfc);
 }
@@ -428,12 +429,12 @@ void wsrep_unregister_from_group_commit(THD *thd)
   wsrep_do_unregister_from_group_commit(thd);
 }
 
-void wsrep_grp_unregister_from_group_commit(THD *thd)
+void wsrep_raft_unregister_from_group_commit(THD *thd)
 {
   wsrep_do_unregister_from_group_commit(thd);
 }
 
-void wsrep_grp_bf_abort_group_commit(THD *victim_thd)
+void wsrep_raft_bf_abort_group_commit(THD *victim_thd)
 {
   /* Grab mutex to avoid victim_thd->wsrep_wfc being modified. Note
   * that THD::wsrep_wfc is always registered/unregistered under
@@ -443,7 +444,7 @@ void wsrep_grp_bf_abort_group_commit(THD *victim_thd)
   mysql_mutex_lock(&LOCK_wsrep_group_commit);
 
   wait_for_commit *wfc= &victim_thd->wsrep_wfc;
-  WSREP_DEBUG("grp BF abort group commit %lld is registered %d",
+  WSREP_DEBUG("Raft BF abort group commit %lld is registered %d",
               victim_thd->wsrep_trx().ws_meta().gtid().seqno().get(),
               wfc->waitee.load(std::memory_order_relaxed) ||
                   wfc->next_subsequent_commit);
@@ -454,4 +455,66 @@ void wsrep_grp_bf_abort_group_commit(THD *victim_thd)
   }
 
   mysql_mutex_unlock(&LOCK_wsrep_group_commit);
+}
+
+void wsrep_raft_interrupt_commit_order_waiters(int error)
+{
+  mysql_mutex_lock(&LOCK_wsrep_group_commit);
+
+  wait_for_commit *wfc= commit_order_tail;
+  while (wfc)
+  {
+    wait_for_commit *waitee= wfc->waitee.load(std::memory_order_relaxed);
+    wfc->wakeup(error);
+    wfc= waitee;
+  }
+
+  mysql_mutex_unlock(&LOCK_wsrep_group_commit);
+}
+
+uint64 wsrep_assign_gtid_seqno(THD *thd)
+{
+  /* Wsrep and async GTIDs cannot co-exist in the same context */
+  DBUG_ASSERT(thd->variables.gtid_seq_no == 0);
+  if (thd->variables.gtid_seq_no > 0)
+    return 0;
+
+  uint64 seqno= 0;
+  /* Precedence of assigning seqno for binlogging:
+   * 1. If raft provider, write set seqno
+   * 2. User specified wsrep_gtid_seq_no
+   * 3. Otherwise get a new seqno from wsrep_gtid_server
+   */
+  if (get_provider_raft())
+  {
+    seqno= wsrep_thd_trx_seqno(thd);
+    // Update local GTID server to maintain consistency
+    if (seqno > wsrep_gtid_server.seqno())
+    {
+      wsrep_gtid_server.seqno(seqno);
+    }
+  }
+  else if (thd->variables.wsrep_gtid_seq_no &&
+           thd->variables.wsrep_gtid_seq_no > wsrep_gtid_server.seqno())
+  {
+    seqno= thd->variables.wsrep_gtid_seq_no;
+    wsrep_gtid_server.seqno(thd->variables.wsrep_gtid_seq_no);
+  }
+  else
+  {
+    seqno= wsrep_gtid_server.seqno_inc();
+  }
+  thd->variables.wsrep_gtid_seq_no= 0;
+  thd->wsrep_current_gtid_seqno= seqno;
+  return seqno;
+}
+
+void wsrep_set_binlog_gtid_vars(THD *thd, uint64 seqno)
+{
+  if (mysql_bin_log.is_open() && wsrep_gtid_mode)
+  {
+    thd->variables.gtid_seq_no= seqno;
+    thd->variables.gtid_domain_id= wsrep_gtid_server.domain_id;
+    thd->variables.server_id= wsrep_gtid_server.server_id;
+  }
 }

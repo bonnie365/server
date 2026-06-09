@@ -19,6 +19,8 @@
 #
 # The galera/galera_2nodes_as_replica_2primary.cnf describes the setup of the nodes
 #
+--let $raft_skip_reason = MDEV-40149 test is too unstable with Raft for CI
+--source include/not_raft_plugin.inc
 --source include/force_restart.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc

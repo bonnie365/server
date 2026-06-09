@@ -237,6 +237,28 @@ FUNCTION(GENERATE_SBOM)
     ENDIF()
   ENDIF()
 
+  # Raft plugin dependencies (craft_common is only built when the Raft plugin
+  # is enabled, see plugin/raft/CMakeLists.txt)
+  IF(TARGET craft_common)
+    # craft: Raft consensus library vendored under plugin/raft/craft, pinned by
+    # plugin/raft/CRAFT_VERSION (developed in
+    # https://github.com/mariadb-corporation/craft)
+    FILE(STRINGS "${PROJECT_SOURCE_DIR}/plugin/raft/CRAFT_VERSION" CRAFT_REVISION LIMIT_COUNT 1)
+    STRING(STRIP "${CRAFT_REVISION}" CRAFT_REVISION)
+    ADD_THIRD_PARTY_DEPENDENCY(craft
+      "https://github.com/mariadb-corporation/craft"
+      "${CRAFT_REVISION}" "${CRAFT_REVISION}" "${CRAFT_REVISION}"
+      "Craft Raft consensus library, linked into the Raft plugin")
+    # CapnProto: serialization library used by craft and linked into the plugin.
+    # RAFT_CAPNP_VERSION is recorded by plugin/raft/CMakeLists.txt.
+    IF(RAFT_CAPNP_VERSION)
+      ADD_THIRD_PARTY_DEPENDENCY(capnproto
+        "https://github.com/capnproto/capnproto"
+        "v${RAFT_CAPNP_VERSION}" "v${RAFT_CAPNP_VERSION}" "${RAFT_CAPNP_VERSION}"
+        "Cap'n Proto serialization library, used by the Craft library")
+    ENDIF()
+  ENDIF()
+
   SET(sbom_components "")
   SET(sbom_dependencies "\n    {
       \"ref\": \"${CPACK_PACKAGE_NAME}\",

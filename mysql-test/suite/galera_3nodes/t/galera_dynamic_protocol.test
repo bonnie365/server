@@ -6,7 +6,8 @@
 --source include/big_test.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not support socket.dynamic provider option
+--source include/not_raft_plugin.inc
 
 --connect node_3, 127.0.0.1, root, , test, $NODE_MYPORT_3
 # Save original auto_increment_offset values.

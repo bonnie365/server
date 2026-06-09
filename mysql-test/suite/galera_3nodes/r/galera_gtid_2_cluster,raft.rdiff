@@ -1,0 +1,245 @@
+--- galera_gtid_2_cluster.result
++++ galera_gtid_2_cluster,raft.reject
+@@ -60,7 +60,7 @@
+ insert into t1 values (1, 11, 2);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-2
++1-11-5
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -70,11 +70,11 @@
+ connection node_4;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-2
++1-11-5
+ insert into t1 values (2, 21, 1);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-2,2-21-1
++1-11-5,2-21-6
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -88,11 +88,11 @@
+ connection node_2;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-2,2-21-1
++1-11-5,2-21-6
+ insert into t1 values (1, 12, 3);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-3,2-21-1
++1-11-7,2-21-6
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -107,11 +107,11 @@
+ connection node_3;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-3,2-21-1
++1-11-7,2-21-6
+ insert into t1 values (1, 13, 4);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-1
++1-11-8,2-21-6
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -127,11 +127,11 @@
+ connection node_5;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-1
++1-11-8,2-21-6
+ insert into t1 values (2, 22, 2);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-2
++1-11-8,2-21-9
+ #wait for sync  cluster 2 and 1
+ connection node_4;
+ include/save_master_gtid.inc
+@@ -148,11 +148,11 @@
+ connection node_6;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-2
++1-11-8,2-21-9
+ insert into t1 values (2, 23, 3);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-3
++1-11-8,2-21-10
+ #wait for sync  cluster 2 and 1
+ connection node_4;
+ include/save_master_gtid.inc
+@@ -170,7 +170,7 @@
+ connection node_2;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-3
++1-11-8,2-21-10
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -182,7 +182,7 @@
+ connection node_3;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-3
++1-11-8,2-21-10
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -194,7 +194,7 @@
+ connection node_5;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-3
++1-11-8,2-21-10
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -206,7 +206,7 @@
+ connection node_6;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-3
++1-11-8,2-21-10
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -219,7 +219,7 @@
+ connection node_1;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-4,2-21-3
++1-11-8,2-21-10
+ drop table t1;
+ stop slave;
+ reset slave;
+@@ -287,7 +287,7 @@
+ insert into t1 values (1, 11, 2);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-7
++1-11-13
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -298,7 +298,7 @@
+ insert into t1 values (2, 21, 1);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-7,2-21-4
++1-11-13,2-21-14
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -312,11 +312,11 @@
+ connection node_2;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-7,2-21-4
++1-11-13,2-21-14
+ insert into t1 values (1, 12, 3);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-8,2-21-4
++1-11-15,2-21-14
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -331,11 +331,11 @@
+ connection node_3;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-8,2-21-4
++1-11-15,2-21-14
+ insert into t1 values (1, 13, 4);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-4
++1-11-16,2-21-14
+ #wait for sync  cluster 1 and 2
+ connection node_1;
+ include/save_master_gtid.inc
+@@ -351,11 +351,11 @@
+ connection node_5;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-4
++1-11-16,2-21-14
+ insert into t1 values (2, 22, 2);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-5
++1-11-16,2-21-17
+ #wait for sync  cluster 2 and 1
+ connection node_4;
+ include/save_master_gtid.inc
+@@ -372,11 +372,11 @@
+ connection node_6;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-5
++1-11-16,2-21-17
+ insert into t1 values (2, 23, 3);
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-6
++1-11-16,2-21-18
+ #wait for sync  cluster 2 and 1
+ connection node_4;
+ include/save_master_gtid.inc
+@@ -394,7 +394,7 @@
+ connection node_2;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-6
++1-11-16,2-21-18
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -406,7 +406,7 @@
+ connection node_3;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-6
++1-11-16,2-21-18
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -418,7 +418,7 @@
+ connection node_5;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-6
++1-11-16,2-21-18
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -430,7 +430,7 @@
+ connection node_6;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-6
++1-11-16,2-21-18
+ select * from t1 order by 1, 2, 3;
+ cluster_domain_id	node_server_id	seq_no
+ 1	11	2
+@@ -443,7 +443,7 @@
+ connection node_1;
+ select @@gtid_binlog_state;
+ @@gtid_binlog_state
+-1-11-9,2-21-6
++1-11-16,2-21-18
+ drop table t1;
+ stop slave;
+ change master to master_use_gtid=no, ignore_server_ids=();

@@ -1,5 +1,7 @@
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
+--let $raft_skip_reason = MGL-263 wsrep-recover position racy against self-removal CC
+--source include/not_raft_plugin.inc
 
 # Save original auto_increment_offset values.
 --let $node_1=node_1
@@ -14,15 +16,7 @@ CREATE DATABASE db;
 
 --connection node_2
 --let $expected_position_uuid = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_local_state_uuid'`
-if ($galera_have_grp) {
-  # GRP does one extra sync for configuration change event which removes the
-  # node from the cluster.
-  --let $expected_position_seqno = `SELECT VARIABLE_VALUE + 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_last_committed'`
-}
-if (!$galera_have_grp) {
-  --let $expected_position_seqno = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_last_committed'`
-}
-
+--let $expected_position_seqno = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_last_committed'`
 --let $expected_position = $expected_position_uuid:$expected_position_seqno
 
 --echo Shutting down server 2 ...

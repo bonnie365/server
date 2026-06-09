@@ -26,3 +26,7 @@ FOUND 1 /Invalid value for WSREP_SST_OPT_REMOTE_USER/ in mysqld.1.err
 # restart
 connection node_2;
 call mtr.add_suppression("Removing");
+call mtr.add_suppression('Process completed with error: mariadb-raft-sst');
+call mtr.add_suppression('mariadb-raft-sst returned error');
+call mtr.add_suppression('Raft SST failed');
+call mtr.add_suppression('Aborting');

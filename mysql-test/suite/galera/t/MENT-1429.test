@@ -1,7 +1,7 @@
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
---let $grp_skip_reason = XA not supported by Galera Plugin
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not support wsrep provider options
+--source include/not_raft_plugin.inc
 
 CREATE TABLE ti (id INT PRIMARY KEY) ENGINE=InnoDB;
 SET SESSION sql_mode='ONLY_FULL_GROUP_BY';

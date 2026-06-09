@@ -2,8 +2,8 @@
 --source include/have_innodb.inc
 --source include/have_debug_sync.inc
 
---let $grp_skip_reason = GRP allows wsrep_desync on another connection with RSU in progress
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = RAFT allows wsrep_desync on another connection with RSU in progress
+--source include/not_raft_plugin.inc
 
 --connect node_1a, 127.0.0.1, root, , test, $NODE_MYPORT_1
 --connect node_1b, 127.0.0.1, root, , test, $NODE_MYPORT_1

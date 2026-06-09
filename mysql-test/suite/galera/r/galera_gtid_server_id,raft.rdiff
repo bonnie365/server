@@ -1,0 +1,52 @@
+--- galera_gtid_server_id.result
++++ galera_gtid_server_id,raft.reject
+@@ -17,10 +17,10 @@
+ binlog_gtid_index	ON
+ binlog_gtid_index_page_size	4096
+ binlog_gtid_index_span_min	65536
+-gtid_binlog_pos	1-11-2
+-gtid_binlog_state	1-11-2
++gtid_binlog_pos	1-11-4
++gtid_binlog_state	1-11-4
+ gtid_cleanup_batch_size	64
+-gtid_current_pos	1-11-2
++gtid_current_pos	1-11-4
+ gtid_domain_id	0
+ gtid_ignore_duplicates	OFF
+ gtid_pos_auto_engines	
+@@ -35,8 +35,8 @@
+ binlog_gtid_index	ON
+ binlog_gtid_index_page_size	4096
+ binlog_gtid_index_span_min	65536
+-gtid_binlog_pos	0-12-1,1-11-2
+-gtid_binlog_state	0-12-1,1-11-2
++gtid_binlog_pos	0-12-1,1-11-4
++gtid_binlog_state	0-12-1,1-11-4
+ gtid_cleanup_batch_size	64
+ gtid_current_pos	0-12-1
+ gtid_domain_id	0
+@@ -64,8 +64,8 @@
+ binlog_gtid_index	ON
+ binlog_gtid_index_page_size	4096
+ binlog_gtid_index_span_min	65536
+-gtid_binlog_pos	0-12-1,1-11-3
+-gtid_binlog_state	0-12-1,1-11-3
++gtid_binlog_pos	0-12-1,1-11-5
++gtid_binlog_state	0-12-1,1-11-5
+ gtid_cleanup_batch_size	64
+ gtid_current_pos	0-12-1
+ gtid_domain_id	0
+@@ -81,10 +81,10 @@
+ binlog_gtid_index	ON
+ binlog_gtid_index_page_size	4096
+ binlog_gtid_index_span_min	65536
+-gtid_binlog_pos	1-11-3
+-gtid_binlog_state	1-11-3
++gtid_binlog_pos	1-11-5
++gtid_binlog_state	1-11-5
+ gtid_cleanup_batch_size	64
+-gtid_current_pos	1-11-3
++gtid_current_pos	1-11-5
+ gtid_domain_id	0
+ gtid_ignore_duplicates	OFF
+ gtid_pos_auto_engines	

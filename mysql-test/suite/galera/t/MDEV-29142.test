@@ -1,6 +1,8 @@
 --source include/galera_cluster.inc
 --source include/have_sequence.inc
 --source include/force_restart.inc
+--let $raft_skip_reason = This test requires commit 48f04bba78149d92b1cfa6d1f2dc13c8a24346a2 to be merged
+--source include/not_raft_plugin.inc
 
 # Save original auto_increment_offset values.
 --let $node_1=node_1
@@ -11,6 +13,8 @@
 call mtr.add_suppression("WSREP: Event .* Write_rows_v1 apply failed: ");
 call mtr.add_suppression("WSREP: Failed to apply write set: ");
 call mtr.add_suppression("WSREP: Inconsistency detected: Inconsistent by consensus on ");
+call mtr.add_suppression("RAFT: Inconsistent with group.");
+call mtr.add_suppression("WSREP: Applying error .* is inconsistent with the group. Node failure.");
 
 --connection node_2
 call mtr.add_suppression("WSREP: Failed to open table mysql\\.wsrep_streaming_log for writing");

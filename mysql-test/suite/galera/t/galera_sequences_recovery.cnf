@@ -6,6 +6,7 @@ auto-increment-increment=2
 auto-increment-offset=1
 wsrep_provider_options='pc.weight=2;pc.ignore_sb=true'
 wsrep-sync-wait=15
+loose-raft-node-weight=2
 
 [mysqld.2]
 wsrep-auto-increment-control=OFF

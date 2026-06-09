@@ -14,6 +14,7 @@ usr/bin/aria_pack
 usr/bin/aria_read_log
 usr/bin/galera_new_cluster
 usr/bin/galera_recovery
+usr/bin/mariadb-new-cluster
 usr/bin/mariadb-service-convert
 usr/bin/mariadbd-multi
 usr/bin/mariadbd-safe
@@ -36,6 +37,7 @@ usr/lib/mysql/plugin/auth_pam_v1.so
 usr/lib/mysql/plugin/auth_parsec.so
 usr/lib/mysql/plugin/disks.so
 usr/lib/mysql/plugin/file_key_management.so
+usr/lib/mysql/plugin/raft.so
 usr/share/mariadb/not_supported/ha_archive.so
 usr/lib/mysql/plugin/ha_blackhole.so
 usr/share/mariadb/not_supported/ha_federated.so
@@ -68,6 +70,7 @@ usr/share/man/man1/aria_pack.1
 usr/share/man/man1/aria_read_log.1
 usr/share/man/man1/galera_new_cluster.1
 usr/share/man/man1/galera_recovery.1
+usr/share/man/man1/mariadb-new-cluster.1
 usr/share/man/man1/mariadb-service-convert.1
 usr/share/man/man1/mariadbd-multi.1
 usr/share/man/man1/mariadbd-safe-helper.1

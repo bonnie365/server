@@ -1,0 +1,5 @@
+[galera]
+
+[raft]
+plugin-load-add=raft
+wsrep-provider=raft

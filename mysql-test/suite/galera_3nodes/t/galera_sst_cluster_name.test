@@ -1,0 +1,80 @@
+#
+# The test checks that SST works correctly with wsrep_cluster_name set to
+# a non-default value. Node_2 is restarted to trigger SST with cluster
+# name propagation.
+#
+
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+--source include/big_test.inc
+
+--let $galera_connection_name = node_3
+--let $galera_server_number = 3
+--source include/galera_connect.inc
+
+--let $node_1=node_1
+--let $node_2=node_2
+--let $node_3=node_3
+--source ../galera/include/auto_increment_offset_save.inc
+
+# Wait for all 3 nodes to be up
+--connection node_1
+SET SESSION wsrep_sync_wait=0;
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--connection node_1
+--source include/wait_condition.inc
+--connection node_2
+--source include/wait_condition.inc
+--connection node_3
+
+# Verify custom cluster name on all nodes
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 'my_new_cluster' FROM information_schema.global_variables WHERE VARIABLE_NAME = 'wsrep_cluster_name'
+--connection node_1
+--source include/wait_condition.inc
+--connection node_2
+--source include/wait_condition.inc
+--connection node_3
+
+# Insert data before SST
+--connection node_1
+CREATE TABLE t1 (f1 INTEGER);
+INSERT INTO t1 VALUES (1);
+INSERT INTO t1 VALUES (2);
+
+# Shutdown node_2 to trigger SST on rejoin
+--connection node_2
+--source include/shutdown_mysqld.inc
+--remove_file $MYSQLTEST_VARDIR/mysqld.2/data/grastate.dat
+
+# Insert more data while node_2 is down
+--connection node_1
+INSERT INTO t1 VALUES (3);
+INSERT INTO t1 VALUES (4);
+
+# Restart node_2 - will require SST
+--connection node_2
+--source include/start_mysqld.inc
+
+# Wait for cluster to reform with 3 nodes
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+# Verify node_2 received all data via SST with custom cluster name
+--connection node_2
+SET SESSION wsrep_sync_wait=15;
+--let $wait_condition = SELECT VARIABLE_VALUE = 'my_new_cluster' FROM information_schema.global_variables WHERE VARIABLE_NAME = 'wsrep_cluster_name'
+--source include/wait_condition.inc
+SELECT COUNT(*) FROM t1;
+
+# Verify all nodes have consistent data
+--connection node_1
+SELECT COUNT(*) FROM t1;
+
+--connection node_3
+SELECT COUNT(*) FROM t1;
+
+# Test cleanup
+DROP TABLE t1;
+--source ../galera/include/auto_increment_offset_restore.inc

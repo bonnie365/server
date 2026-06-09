@@ -1,0 +1,45 @@
+connection node_2;
+connection node_1;
+connection node_1;
+connection node_2;
+connection node_3;
+connection node_1;
+connection node_1;
+connection node_2;
+connection node_3;
+connection node_1;
+connection node_1;
+connection node_2;
+connection node_3;
+connection node_1;
+SELECT @@wsrep_cluster_name;
+@@wsrep_cluster_name
+my_new_cluster
+connection node_2;
+SELECT @@wsrep_cluster_name;
+@@wsrep_cluster_name
+my_new_cluster
+connection node_3;
+SELECT @@wsrep_cluster_name;
+@@wsrep_cluster_name
+my_new_cluster
+connection node_1;
+CREATE TABLE t1 (f1 INTEGER);
+INSERT INTO t1 VALUES (1);
+connection node_2;
+INSERT INTO t1 VALUES (2);
+connection node_3;
+INSERT INTO t1 VALUES (3);
+connection node_1;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+connection node_2;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+connection node_3;
+SELECT COUNT(*) FROM t1;
+COUNT(*)
+3
+DROP TABLE t1;

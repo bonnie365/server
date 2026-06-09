@@ -384,7 +384,7 @@ bool wsrep_SST_before_SE()
   return (wsrep_provider
           && *wsrep_provider
           && strcmp (wsrep_provider,   WSREP_NONE)
-          && strcmp (wsrep_provider,   WSREP_PROVIDER_GALERA_REPLICATION)
+          && strcmp (wsrep_provider,   WSREP_PROVIDER_RAFT)
           && strcmp (wsrep_sst_method, WSREP_SST_SKIP)
           && strcmp (wsrep_sst_method, WSREP_SST_MYSQLDUMP));
 }
@@ -2484,9 +2484,9 @@ int wsrep_sst_donate(const std::string& msg,
   return (ret >= 0 ? WSREP_CB_SUCCESS : WSREP_CB_FAILURE);
 }
 
-#include "wsrep_provider_grp.h"
+#include "wsrep_provider_raft.h"
 
-/* Scan Galera coordinates from buffer buf. The buf must
+/* Scan Raft coordinates from buffer buf. The buf must
    contain the last line of SST script output.
 
    If out variables ret_uuid and ret_seqno are given, the coordinates are read
@@ -2494,7 +2494,7 @@ int wsrep_sst_donate(const std::string& msg,
 
    Note that the function may alter the contents of buf.
  */
-static int scan_galera_coords(char *buf, wsrep_uuid_t *ret_uuid,
+static int scan_raft_coords(char *buf, wsrep_uuid_t *ret_uuid,
                               wsrep_seqno_t *ret_seqno)
 {
   int err= 0;
@@ -2555,8 +2555,13 @@ static int scan_galera_coords(char *buf, wsrep_uuid_t *ret_uuid,
   return err;
 }
 
+// Structure to hold parsed general SST options
+struct raft_sst_opts_t {
+  std::string retry_loops;
+};
+
 // Structure to hold parsed SSL options
-struct grp_ssl_opts_t {
+struct raft_ssl_opts_t {
   std::string have_ssl;
   std::string ssl_key;
   std::string ssl_cert;
@@ -2567,75 +2572,115 @@ struct grp_ssl_opts_t {
   std::string ssl_crlpath;
   std::string tls_version;
   std::string ssl_ciphersuites;
+  std::string ssl_verify_depth;
+  std::string ssl_verify_server_cert;
+  std::string ssl_verbose;
 };
 
-static my_bool grp_ssl_get_one_option(const struct my_option *opt,
+static my_bool raft_sst_get_one_option(const struct my_option *opt,
                                        const char *argument,
                                        const char *filename)
 {
-  grp_ssl_opts_t *ssl_opts= (grp_ssl_opts_t*)opt->app_type;
+  raft_sst_opts_t *sst_opts= (raft_sst_opts_t*)opt->app_type;
 
-  if (!ssl_opts || !argument)
+  if (!sst_opts || !argument)
     return 0;
 
-  if (strcmp(opt->name, "galera-replication-have-ssl") == 0)
-    ssl_opts->have_ssl= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-key") == 0)
-    ssl_opts->ssl_key= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-cert") == 0)
-    ssl_opts->ssl_cert= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-ca") == 0)
-    ssl_opts->ssl_ca= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-capath") == 0)
-    ssl_opts->ssl_capath= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-cipher") == 0)
-    ssl_opts->ssl_cipher= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-crl") == 0)
-    ssl_opts->ssl_crl= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-crlpath") == 0)
-    ssl_opts->ssl_crlpath= argument;
-  else if (strcmp(opt->name, "galera-replication-tls-version") == 0)
-    ssl_opts->tls_version= argument;
-  else if (strcmp(opt->name, "galera-replication-ssl-ciphersuites") == 0)
-    ssl_opts->ssl_ciphersuites= argument;
+  if (strcmp(opt->name, "raft-sst-retry-loops") == 0)
+    sst_opts->retry_loops= argument;
 
   return 0;
 }
 
-static int scan_grp_ssl_opts(int *argc, char ***argv,
-                       std::string &cmd)
+static my_bool raft_ssl_get_one_option(const struct my_option *opt,
+                                       const char *argument,
+                                       const char *filename)
 {
-  // Structure to hold parsed SSL options
-  grp_ssl_opts_t ssl_opts;
+  raft_ssl_opts_t *ssl_opts= (raft_ssl_opts_t*)opt->app_type;
 
-  // Define options for galera-replication SSL parameters. Note that we
-  // use the galera_replication plugin configuration.
-  struct my_option grp_ssl_options[]= {
-      {"galera-replication-have-ssl", 0, "SSL mode for galera replication", 0,
+  if (!ssl_opts || !argument)
+    return 0;
+
+  if (strcmp(opt->name, "raft-have-ssl") == 0)
+    ssl_opts->have_ssl= argument;
+  else if (strcmp(opt->name, "raft-ssl-key") == 0)
+    ssl_opts->ssl_key= argument;
+  else if (strcmp(opt->name, "raft-ssl-cert") == 0)
+    ssl_opts->ssl_cert= argument;
+  else if (strcmp(opt->name, "raft-ssl-ca") == 0)
+    ssl_opts->ssl_ca= argument;
+  else if (strcmp(opt->name, "raft-ssl-capath") == 0)
+    ssl_opts->ssl_capath= argument;
+  else if (strcmp(opt->name, "raft-ssl-cipher") == 0)
+    ssl_opts->ssl_cipher= argument;
+  else if (strcmp(opt->name, "raft-ssl-crl") == 0)
+    ssl_opts->ssl_crl= argument;
+  else if (strcmp(opt->name, "raft-ssl-crlpath") == 0)
+    ssl_opts->ssl_crlpath= argument;
+  else if (strcmp(opt->name, "raft-tls-version") == 0)
+    ssl_opts->tls_version= argument;
+  else if (strcmp(opt->name, "raft-ssl-ciphersuites") == 0)
+    ssl_opts->ssl_ciphersuites= argument;
+  else if (strcmp(opt->name, "raft-ssl-verify-depth") == 0)
+    ssl_opts->ssl_verify_depth= argument;
+  else if (strcmp(opt->name, "raft-ssl-verify-server-cert") == 0)
+    ssl_opts->ssl_verify_server_cert= argument;
+  else if (strcmp(opt->name, "raft-ssl-verbose") == 0)
+    ssl_opts->ssl_verbose= argument;
+
+  return 0;
+}
+
+static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
+{
+  // Structure to hold parsed general SST options
+  raft_sst_opts_t sst_opts;
+  // Structure to hold parsed SSL options
+  raft_ssl_opts_t ssl_opts;
+
+  // Define options for raft-sst SST parameters. Note that we
+  // use the Raft plugin configuration.
+  struct my_option raft_sst_options[]= {
+      {"raft-sst-retry-loops", 0, "Number of SST loop attempts for Raft plugin",
+       0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &sst_opts},
+      {0, 0, 0, 0, 0, 0, GET_NO_ARG, NO_ARG, 0, 0, 0, 0, 0, 0}};
+
+  // Define options for raft SSL parameters. Note that we
+  // use the Raft configuration.
+  struct my_option raft_ssl_options[]= {
+      {"raft-have-ssl", 0, "SSL mode for Raft plugin", 0,
        0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-key", 0, "SSL key file for galera replication",
+      {"raft-ssl-key", 0, "SSL key file for Raft plugin",
        0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-cert", 0,
-       "SSL certificate file for galera replication", 0, 0, 0, GET_STR,
+      {"raft-ssl-cert", 0,
+       "SSL certificate file for Raft plugin", 0, 0, 0, GET_STR,
        REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-ca", 0, "SSL CA file for galera replication", 0,
+      {"raft-ssl-ca", 0, "SSL CA file for Raft plugin", 0,
        0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-capath", 0,
-       "SSL CA path for galera replication", 0, 0, 0, GET_STR, REQUIRED_ARG, 0,
+      {"raft-ssl-capath", 0,
+       "SSL CA path for Raft plugin", 0, 0, 0, GET_STR, REQUIRED_ARG, 0,
        0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-cipher", 0, "SSL cipher for galera replication",
+      {"raft-ssl-cipher", 0, "SSL cipher for Raft plugin",
        0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-crl", 0, "SSL CRL file for galera replication",
+      {"raft-ssl-crl", 0, "SSL CRL file for Raft plugin",
        0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-crlpath", 0,
-       "SSL CRL path for galera replication", 0, 0, 0, GET_STR, REQUIRED_ARG,
+      {"raft-ssl-crlpath", 0,
+       "SSL CRL path for Raft plugin", 0, 0, 0, GET_STR, REQUIRED_ARG,
        0, 0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-tls-version", 0,
-       "TLS version for galera replication", 0, 0, 0, GET_STR, REQUIRED_ARG, 0,
+      {"raft-tls-version", 0,
+       "TLS version for Raft plugin", 0, 0, 0, GET_STR, REQUIRED_ARG, 0,
        0, 0, 0, 0, &ssl_opts},
-      {"galera-replication-ssl-ciphersuites", 0,
-       "SSL ciphersuites for galera replication", 0, 0, 0, GET_STR,
+      {"raft-ssl-ciphersuites", 0,
+       "SSL ciphersuites for Raft plugin", 0, 0, 0, GET_STR,
        REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
+      {"raft-ssl-verify-depth", 0,
+       "Maximum depth for certificate chain verification.", 0, 0, 0, GET_STR,
+       REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
+      {"raft-ssl-verify-server-cert", 0,
+       "Verify that the peer's certificate hostname matches the connection hostname.",
+       0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
+      {"raft-ssl-verbose", 0, "SSL verbose mode for Raft plugin", 0,
+       0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {0, 0, 0, 0, 0, 0, GET_NO_ARG, NO_ARG, 0, 0, 0, 0, 0, 0}};
 
   if (*argc > 0)
@@ -2651,7 +2696,8 @@ static int scan_grp_ssl_opts(int *argc, char ***argv,
     argv_copy_ptr[argc_copy]= nullptr;
     char **argv_copy= argv_copy_ptr;
     // Parse the options with callback
-    int err= handle_options(&argc_copy, &argv_copy, grp_ssl_options, grp_ssl_get_one_option);
+    int err= handle_options(&argc_copy, &argv_copy, raft_sst_options, raft_sst_get_one_option);
+    err= err || handle_options(&argc_copy, &argv_copy, raft_ssl_options, raft_ssl_get_one_option);
     // Restore getopt settings
     my_getopt_skip_unknown= old_skip_unknown;
     delete[] argv_copy_ptr;
@@ -2660,12 +2706,23 @@ static int scan_grp_ssl_opts(int *argc, char ***argv,
   }
 
   // Build command string from parsed values
-  if (!ssl_opts.have_ssl.empty())
+  if (!sst_opts.retry_loops.empty())
   {
-    cmd+= "--have-ssl ";
-    cmd+= ssl_opts.have_ssl;
+    cmd+= "--retry-loops ";
+    cmd+= sst_opts.retry_loops;
     cmd+= " ";
   }
+  cmd+= "--have-ssl ";
+  if (!ssl_opts.have_ssl.empty())
+  {
+    cmd+= ssl_opts.have_ssl;
+  }
+  else
+  {
+    /* RAFT cluster uses SSL by default */
+    cmd+= "YES";
+  }
+  cmd+= " ";
   if (!ssl_opts.ssl_key.empty())
   {
     cmd+= "--ssl-key ";
@@ -2720,10 +2777,28 @@ static int scan_grp_ssl_opts(int *argc, char ***argv,
     cmd+= ssl_opts.ssl_ciphersuites;
     cmd+= " ";
   }
+  if (!ssl_opts.ssl_verify_server_cert.empty())
+  {
+    cmd+= "--ssl-verify-server-cert ";
+    cmd+= ssl_opts.ssl_verify_server_cert;
+    cmd+= " ";
+  }
+  if (!ssl_opts.ssl_verify_depth.empty())
+  {
+    cmd+= "--ssl-verify-depth ";
+    cmd+= ssl_opts.ssl_verify_depth;
+    cmd+= " ";
+  }
+  if (!ssl_opts.ssl_verbose.empty())
+  {
+    cmd+= "--ssl-verbose ";
+    cmd+= ssl_opts.ssl_verbose;
+    cmd+= " ";
+  }
   return 0;
 }
 
-int wsrep_grp_sst(int *argc, char ***argv)
+int wsrep_raft_sst(int *argc, char ***argv)
 {
   if (!wsrep_new_cluster && (strlen(wsrep_cluster_address) == 8) &&
       !strncmp(wsrep_cluster_address, "gcomm://", 8))
@@ -2739,11 +2814,11 @@ int wsrep_grp_sst(int *argc, char ***argv)
 
   if (std::string{wsrep_sst_method} == WSREP_SST_MYSQLDUMP)
   {
-    WSREP_ERROR("mysqldump SST method not supported by Galera Plugin");
+    WSREP_ERROR("mysqldump SST method not supported by Raft plugin");
     return 1;
   }
 
-  std::string cmd{"galera-sst "};
+  std::string cmd{"mariadb-raft-sst "};
   make_wsrep_defaults_file();
   cmd+= wsrep_defaults_file;
   cmd+= " --method ";
@@ -2751,8 +2826,10 @@ int wsrep_grp_sst(int *argc, char ***argv)
   cmd+= " --datadir ";
   cmd+= mysql_real_data_home;
   cmd+= " --cluster-address ";
-  cmd+= make_grp_cluster_address(wsrep_cluster_address);
-  cmd+= " --receive-address ";
+  cmd+= make_raft_cluster_address(wsrep_cluster_address);
+  cmd+= " --cluster-name '";
+  cmd+= wsrep_cluster_name;
+  cmd+= "' --receive-address ";
   constexpr ssize_t ip_max= 256;
   char ip_buf[ip_max];
   std::string receive_address= get_receive_address(ip_buf, ip_max);
@@ -2760,7 +2837,7 @@ int wsrep_grp_sst(int *argc, char ***argv)
   cmd+= receive_address;
   cmd+= " --echo-stderr 1 ";
 
-  if (scan_grp_ssl_opts(argc, argv, cmd))
+  if (scan_raft_opts(argc, argv, cmd))
     return 1;
   // From sst_prepare_other()
   bool use_extra_args;
@@ -2790,15 +2867,15 @@ int wsrep_grp_sst(int *argc, char ***argv)
   int err= child.error();
   if (err)
   {
-    WSREP_ERROR("galera-sst returned error: %d", child.error());
+    WSREP_ERROR("mariadb-raft-sst returned error: %d", child.error());
   }
   else
   {
-    /* The last read line should contain Galera coordinates and domain_id.
-       With GRP we are interested only on domain_id, so pass out params as
+    /* The last read line should contain wsrep coordinates and domain_id.
+       With Raft we are interested only on domain_id, so pass out params as
        null. */
     if (last_in_buf[0] != '\0') {
-      err= scan_galera_coords(last_in_buf, nullptr, nullptr);
+      err= scan_raft_coords(last_in_buf, nullptr, nullptr);
     }
   }
   return err;

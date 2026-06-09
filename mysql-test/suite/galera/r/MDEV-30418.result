@@ -41,3 +41,5 @@ show status like 'wsrep_cluster_status';
 Variable_name	Value
 wsrep_cluster_status	Primary
 call mtr.add_suppression("WSREP:.*");
+call mtr.add_suppression("RAFT: Failed to resolve cluster address");
+call mtr.add_suppression("RAFT: Failed to connect to cluster");

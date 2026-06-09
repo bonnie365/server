@@ -1,0 +1,29 @@
+--- galera_connections.result
++++ galera_connections,server.reject
+@@ -39,7 +39,7 @@
+ ) ENGINE=MEMORY DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci
+ SELECT @@wsrep_ssl_mode;
+ @@wsrep_ssl_mode
+-PROVIDER
++SERVER
+ SELECT COUNT(*) = 2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;;
+ COUNT(*) = 2
+ 1
+@@ -49,7 +49,7 @@
+ connection node_2;
+ SELECT @@wsrep_ssl_mode;
+ @@wsrep_ssl_mode
+-PROVIDER
++SERVER
+ SELECT COUNT(*) = 2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;;
+ COUNT(*) = 2
+ 1
+@@ -59,7 +59,7 @@
+ connection node_3;
+ SELECT @@wsrep_ssl_mode;
+ @@wsrep_ssl_mode
+-PROVIDER
++SERVER
+ SELECT COUNT(*) = 2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;;
+ COUNT(*) = 2
+ 1

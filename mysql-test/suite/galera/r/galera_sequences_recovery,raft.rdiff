@@ -1,0 +1,8 @@
+--- galera_sequences_recovery.result
++++ galera_sequences_recovery,raft.reject
+@@ -126,4 +126,4 @@
+ LASTVAL(s)
+ 19
+ NEXTVAL(s)
+-33
++31

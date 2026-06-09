@@ -1,0 +1,78 @@
+#
+# galera.raft_sst_cluster_name_mismatch
+# Verify that mariadb-raft-sst rejects a wrong cluster name.
+#
+
+--source include/have_innodb.inc
+--source include/galera_cluster.inc
+
+# Skip test for Galera replication, run only for Raft
+if (!$galera_have_raft)
+{
+  --skip Test requires Raft provider (mariadb-raft-sst is Raft-only)
+}
+
+if (!$MTR_RAFT_SST_EXE)
+{
+  --skip Needs mariadb-raft-sst
+}
+
+--connection node_1
+
+call mtr.add_suppression("WSREP: Failed to read from: wsrep_sst_rsync.*");
+call mtr.add_suppression("WSREP: Process completed with error: wsrep_sst_rsync.*");
+call mtr.add_suppression("WSREP: Command did not run: wsrep_sst_rsync.*");
+call mtr.add_suppression(".*rsync returned code 5.*");
+call mtr.add_suppression(".*Cleanup after exit with status: 255.*");
+# The wrong-cluster-name SST below intentionally triggers this raft-server
+# warning, which the test asserts on. Suppress it from the warning check.
+call mtr.add_suppression("RAFT: raft-server: Cluster name mismatch:.*");
+
+
+CREATE TABLE t1 (id INT PRIMARY KEY, val INT);
+INSERT INTO t1 VALUES (1,10),(2,20);
+
+--let $cluster_name = `SELECT VARIABLE_VALUE FROM information_schema.global_variables WHERE VARIABLE_NAME = 'wsrep_cluster_name'`
+--let $node_address = `SELECT VARIABLE_VALUE FROM information_schema.global_variables WHERE VARIABLE_NAME = 'wsrep_node_address'`
+
+# Use some port well normal MTR used range
+--let $recv_addr_ok = 127.0.0.1:19120
+
+# 1. SST with correct cluster name
+
+--mkdir $MYSQLTEST_VARDIR/tmp/sst_correct
+--mkdir $MYSQLTEST_VARDIR/tmp/sst_correct/data
+
+--replace_result $MYSQLTEST_VARDIR MYSQLTEST_VARDIR
+--exec timeout 30 $MTR_RAFT_SST_EXE --method=rsync --datadir=$MYSQLTEST_VARDIR/tmp/sst_correct/data --cluster-address=$node_address --cluster-name=$cluster_name --receive-address=$recv_addr_ok --have-ssl YES --retry-loops=1 --log-level=info > $MYSQLTEST_VARDIR/tmp/sst_correct.log 2>&1 || true
+
+# Verify: no "Cluster name mismatch" should appear for correct name
+--let $assert_text= No cluster name mismatch for correct name
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_count= 0
+--let $assert_select= Cluster name mismatch
+--let $assert_only_after= CURRENT_TEST: galera.raft_sst_cluster_name_mismatch
+--source include/assert_grep.inc
+
+
+# SST with wrong cluster name
+--let $recv_addr_bad = 127.0.0.1:19125
+
+--mkdir $MYSQLTEST_VARDIR/tmp/sst_wrong
+--mkdir $MYSQLTEST_VARDIR/tmp/sst_wrong/data
+
+--replace_result $MYSQLTEST_VARDIR MYSQLTEST_VARDIR
+--exec timeout 30 $MTR_RAFT_SST_EXE --method=rsync --datadir=$MYSQLTEST_VARDIR/tmp/sst_wrong/data --cluster-address=$node_address --cluster-name=test_wrong_cluster_name --receive-address=$recv_addr_bad --have-ssl YES --retry-loops=1 --log-level=info > $MYSQLTEST_VARDIR/tmp/sst_wrong.log 2>&1 || true
+
+# Verify: exactly 1 "Cluster name mismatch" should appear for wrong name
+--let $assert_text= Cluster name mismatch detected for wrong name
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_count= 1
+--let $assert_select= Cluster name mismatch
+--let $assert_only_after= CURRENT_TEST: galera.raft_sst_cluster_name_mismatch
+--source include/assert_grep.inc
+
+# Cleanup
+--exec rm -rf $MYSQLTEST_VARDIR/tmp/sst_correct $MYSQLTEST_VARDIR/tmp/sst_correct.log
+--exec rm -rf $MYSQLTEST_VARDIR/tmp/sst_wrong $MYSQLTEST_VARDIR/tmp/sst_wrong.log
+DROP TABLE t1;

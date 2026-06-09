@@ -1,0 +1,79 @@
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+--source include/have_raft_plugin.inc
+
+--let $galera_connection_name = node_3
+--let $galera_server_number = 3
+--source include/galera_connect.inc
+
+# Save original auto_increment_offset values.
+--let $node_1=node_1
+--let $node_2=node_2
+--let $node_3=node_3
+--source ../galera/include/auto_increment_offset_save.inc
+
+--echo # Check that `wsrep_allowlist` is populated on the bootstrap node
+--connection node_1
+SELECT COUNT(*) = 3 FROM mysql.wsrep_allowlist;
+
+--echo # Check that allowlist is propagated to node_2
+--connection node_2
+SELECT COUNT(*) = 3 FROM mysql.wsrep_allowlist;
+
+--echo # Shut down node 3
+# Shut down node 3 cleanly so there is no partitioned-cluster interaction
+--connection node_3
+--source include/shutdown_mysqld.inc
+
+--connection node_1
+# Remove node 3 from the allowlist while it is down
+DELETE FROM mysql.wsrep_allowlist WHERE ip LIKE '127.0.0.3';
+SELECT COUNT(*) = 2 FROM mysql.wsrep_allowlist;
+
+--connection node_2
+SELECT COUNT(*) = 2 FROM mysql.wsrep_allowlist;
+
+# Attempt to start node 3 — the cluster must reject the SST request
+# because the node IP is absent from the allowlist.
+--disable_query_log
+--remove_file $MYSQLTEST_VARDIR/mysqld.3/data/grastate.dat
+
+--error 1
+--exec $MYSQLD --defaults-group-suffix=.3 --defaults-file=$MYSQLTEST_VARDIR/my.cnf --innodb --plugin-load-add=raft --wsrep-provider='raft' --loose-raft-sst-retry-loops=3
+
+--enable_query_log
+
+--connection node_1
+# Allow node 3 to reconnect
+INSERT INTO mysql.wsrep_allowlist(ip) VALUES ('127.0.0.3');
+
+--connection node_3
+--source include/start_mysqld.inc
+--source include/wait_until_connected_again.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
+--source include/wait_condition.inc
+
+--disable_query_log
+
+--connection node_1
+CALL mtr.add_suppression('RAFT: Accept rejected');
+CALL mtr.add_suppression('RAFT: Connect rejected');
+
+--connection node_2
+CALL mtr.add_suppression('RAFT: Accept rejected');
+CALL mtr.add_suppression('RAFT: Connect rejected');
+
+--connection node_3
+CALL mtr.add_suppression('RAFT: Connect rejected');
+CALL mtr.add_suppression('Cleanup after exit with status');
+CALL mtr.add_suppression('WSREP: Process completed with error');
+CALL mtr.add_suppression('WSREP: mariadb-raft-sst returned error');
+CALL mtr.add_suppression('WSREP: Raft SST failed');
+CALL mtr.add_suppression('Aborting');
+
+--enable_query_log
+
+# Restore original auto_increment_offset values.
+--source ../galera/include/auto_increment_offset_restore.inc

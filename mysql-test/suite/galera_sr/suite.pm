@@ -70,4 +70,11 @@ push @::global_suppressions,
      qr(WSREP: open file.*),
    );
 
+sub which($) { return `sh -c "command -v $_[0]"` }
+
+sub skip_combinations {
+  $skip{'combinations'} = wsrep_skip_combinations();
+  %skip;
+}
+
 bless { };

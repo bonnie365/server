@@ -4,8 +4,8 @@
 #
 
 --source include/galera_cluster.inc
---let $grp_skip_reason = XA not supported by Galera Plugin
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft Plugin does not support wsrep provider options
+--source include/not_raft_plugin.inc
 
 --let $wsrep_max_ws_size_orig = `SELECT @@wsrep_max_ws_size`
 

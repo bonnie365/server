@@ -92,6 +92,11 @@ CALL mtr.add_suppression("WSREP: Inconsistency detected: Inconsistent by consens
 CALL mtr.add_suppression("Plugin 'InnoDB' will be forced to shutdown");
 CALL mtr.add_suppression("WSREP: Cert position .* less than last committed");
 CALL mtr.add_suppression("WSREP: Sending JOIN failed: ");
+call mtr.add_suppression("RAFT: Inconsistent with group.");
+call mtr.add_suppression("WSREP: Applying error .* is inconsistent with the group. Node failure.");
+call mtr.add_suppression("WSREP: BF applier thread=[0-9]+ failed to open_and_lock_tables for Table 'test.t1' doesn't exist");
+call mtr.add_suppression("WSREP: Event [0-9]+ Write_rows_v1 apply failed: 1146, seqno [0-9]+");
+call mtr.add_suppression("WSREP: Failed to apply write set: gtid: .*:[0-9]+ server_id: node1");
 
 --connection node_3
 --let $wait_condition = SELECT VARIABLE_VALUE = 'ON' FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_ready'
@@ -103,7 +108,7 @@ CALL mtr.add_suppression("WSREP: Inconsistency detected: Inconsistent by consens
 CALL mtr.add_suppression("Plugin 'InnoDB' will be forced to shutdown");
 CALL mtr.add_suppression("WSREP: Cert position .* less than last committed");
 CALL mtr.add_suppression("WSREP: Sending JOIN failed: ");
-CALL mtr.add_suppression("GRP: Inconsistent with group. My vote is: ");
+CALL mtr.add_suppression("RAFT: Inconsistent with group. My vote is: ");
 CALL mtr.add_suppression("WSREP: Applying error");
 
 --source ../galera/include/auto_increment_offset_restore.inc

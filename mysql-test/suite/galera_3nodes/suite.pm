@@ -68,6 +68,28 @@ push @::global_suppressions,
      qr|WSREP: Wait for gtid returned error 3 while waiting for prior transactions to commit before setting position|,
      qr|WSREP: Failed to report last committed|,
      qr(WSREP: open file.*),
+     # Raft specific suppressions
+     # Disconnect warning is frequently seen in tests which shut down the
+     # Raft service while the cluster is partitioned.
+     qr|RAFT: Disconnect: remove_from_cluster:|,
+     # The managed raft-server logs SSL transport warnings (read errors,
+     # handshake failures, connection resets) when a peer connection is
+     # closed mid-handshake or torn down, e.g. nodes shutting down or
+     # partitioned. This is benign cluster-comms noise.
+     qr/raft-server: SSL .*(error|failed)/,
+     # A broken pipe on the peer socket surfaces as an "Additional SSL
+     # error" when a connection is torn down (e.g. nodes shutting down or
+     # partitioned). Same benign cluster-comms noise as above.
+     qr/raft-server: Additional SSL error:/,
+     # Certifier recovery after IST/SST may reference a log index already
+     # compacted away; benign recovery noise.
+     qr/raft-server: Could not find log index low .* while recovering certifier/,
+     # A client session may be gone by the time its result is delivered,
+     # e.g. after node kills or shutdowns; benign.
+     qr/raft-server: .*No client session found for result/,
+     # Remove-from-cluster can fail when the cluster is shutting down or
+     # partitioned (same scenario as the Disconnect suppression above).
+     qr/raft-server: Remove from cluster failed:/,
    );
 
 sub which($) { return `sh -c "command -v $_[0]"` }
@@ -76,6 +98,17 @@ sub skip_combinations {
   my %skip = ();
   $skip{'include/have_mariabackup.inc'} = 'Need socket statistics utility'
             unless which("lsof") || which("sockstat") || which("ss");
+  # The raft provider does not match a resolved wsrep_node_address to the
+  # cluster address family, so a node configured with a hostname such as
+  # 'localhost' (see galera_var_node_address.cnf) fails to start. Skip the
+  # test before any server is launched rather than failing at startup.
+  if (defined $ENV{'WSREP_PROVIDER'} && $ENV{'WSREP_PROVIDER'} eq 'raft') {
+    $skip{'t/galera_var_node_address.test'} =
+        'MGL-261 Raft does not match resolved wsrep_node_address to cluster address family';
+    $skip{'t/raft_allowlist.test'} =
+        'MGL-257 Test occasionally hangs in Jenkins';
+  }
+  $skip{'combinations'} = wsrep_skip_combinations();
   %skip;
 }
 

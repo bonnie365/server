@@ -1,0 +1,68 @@
+#
+# The test checks cluster works with setting wsrep_cluster_name to
+# different value then default.
+#
+
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+--source include/big_test.inc
+
+--let $galera_connection_name = node_3
+--let $galera_server_number = 3
+--source include/galera_connect.inc
+
+--let $node_1=node_1
+--let $node_2=node_2
+--let $node_3=node_3
+--source ../galera/include/auto_increment_offset_save.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM information_schema.global_status WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--connection node_1
+--source include/wait_condition.inc
+--connection node_2
+--source include/wait_condition.inc
+--connection node_3
+
+# Verify custom cluster name on all nodes
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 'my_new_cluster' FROM information_schema.global_variables WHERE VARIABLE_NAME = 'wsrep_cluster_name'
+--connection node_1
+--source include/wait_condition.inc
+--connection node_2
+--source include/wait_condition.inc
+--connection node_3
+--source include/wait_condition.inc
+
+# Verify cluster name is visible via SELECT
+--connection node_1
+SELECT @@wsrep_cluster_name;
+--connection node_2
+SELECT @@wsrep_cluster_name;
+--connection node_3
+SELECT @@wsrep_cluster_name;
+
+# Insert from different nodes and verify replication
+--connection node_1
+CREATE TABLE t1 (f1 INTEGER);
+INSERT INTO t1 VALUES (1);
+
+--connection node_2
+INSERT INTO t1 VALUES (2);
+
+--connection node_3
+INSERT INTO t1 VALUES (3);
+
+# Check that all nodes have the same view of the database
+--connection node_1
+SELECT COUNT(*) FROM t1;
+
+--connection node_2
+SELECT COUNT(*) FROM t1;
+
+--connection node_3
+SELECT COUNT(*) FROM t1;
+
+# Test cleanup
+DROP TABLE t1;
+--source ../galera/include/auto_increment_offset_restore.inc

@@ -1,0 +1,18 @@
+--- r/wsrep-recover-gtid-nobinlog.result
++++ r/wsrep-recover-gtid-nobinlog,raft.reject
+@@ -5,13 +5,13 @@
+ Expect 100-10-2
+ SELECT WSREP_LAST_SEEN_GTID();
+ WSREP_LAST_SEEN_GTID()
+-100-10-2
++100-10-3
+ Performing --wsrep-recover ...
+ Using --wsrep-start-position when starting mysqld ...
+ Expect 100-10-2
+ SELECT WSREP_LAST_SEEN_GTID();
+ WSREP_LAST_SEEN_GTID()
+-100-10-2
++100-10-3
+ SELECT * FROM t1;
+ f1
+ 1

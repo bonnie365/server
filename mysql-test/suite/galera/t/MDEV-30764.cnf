@@ -2,6 +2,7 @@
 
 [mysqld.1]
 loose-mdev-30764
+loose-raft-node-weight=2
 
 [mysqld.2]
 loose-mdev-30764

@@ -1,0 +1,76 @@
+# Test that Raft seqno is initialized according to binlog state when
+# bootstrapping a fresh Raft cluster from existing binlog state.
+#
+# The test:
+# 1. Creates table and inserts rows to generate binlog events
+# 2. Shuts down the server and removes all raft state files
+# 3. Starts the server with --wsrep-new-cluster and verifies that
+#    the Raft seqno is initialized according to the binlog state
+#
+--source include/have_wsrep.inc
+--source include/have_wsrep_provider.inc
+--source include/have_innodb.inc
+--source include/have_log_bin.inc
+
+CREATE TABLE t1 (f1 INT PRIMARY KEY) ENGINE=InnoDB;
+
+INSERT INTO t1 VALUES (1);
+INSERT INTO t1 VALUES (2);
+INSERT INTO t1 VALUES (3);
+
+# Extract the wsrep GTID seqno before shutdown.
+# The seqno is the last component after the last '-' in the GTID string.
+--let $wsrep_gtid_before = `SELECT WSREP_LAST_SEEN_GTID()`
+--let $seqno_before = `SELECT CAST(SUBSTRING_INDEX('$wsrep_gtid_before', '-', -1) AS UNSIGNED)`
+--echo # Wsrep GTID seqno before shutdown is at least 3
+--let $assert_text = Wsrep GTID seqno before shutdown >= 3
+--let $assert_cond = $seqno_before >= 3
+--source include/assert.inc
+
+# Shut down the server
+--source include/shutdown_mysqld.inc
+
+# Remove all raft state files from data directory
+# This simulates starting fresh without Raft logs
+--let $datadir = $MYSQLTEST_VARDIR/mysqld.1/data
+--error 0,1
+--remove_files_wildcard $datadir raft_log*
+--error 0,1
+--remove_files_wildcard $datadir raft_server_state*
+--error 0,1
+--remove_file $datadir/grastate.dat
+
+# Recover wsrep position
+--let $galera_wsrep_recover_server_id = 1
+--source suite/galera/include/galera_wsrep_recover.inc
+
+# Restart with --wsrep-new-cluster to bootstrap fresh Raft cluster
+--let $start_mysqld_params = --wsrep-new-cluster
+--source suite/galera/include/start_mysqld.inc
+--source include/wait_wsrep_ready.inc
+
+# Verify the data is intact
+SELECT * FROM t1;
+
+# Verify that the GTID seqno after bootstrap is at least as high
+# as it was before shutdown, because the Raft cluster should have been
+# initialized from the binlog state.
+--let $wsrep_gtid_after = `SELECT WSREP_LAST_SEEN_GTID()`
+--let $seqno_after = `SELECT CAST(SUBSTRING_INDEX('$wsrep_gtid_after', '-', -1) AS UNSIGNED)`
+--let $assert_text = Wsrep GTID seqno after bootstrap >= seqno before shutdown
+--let $assert_cond = $seqno_after >= $seqno_before
+--source include/assert.inc
+
+# Insert another row and verify that the GTID seqno advances properly
+# (i.e., no duplicate or lower seqno errors)
+INSERT INTO t1 VALUES (4);
+
+--let $wsrep_gtid_final = `SELECT WSREP_LAST_SEEN_GTID()`
+--let $seqno_final = `SELECT CAST(SUBSTRING_INDEX('$wsrep_gtid_final', '-', -1) AS UNSIGNED)`
+--let $assert_text = Wsrep GTID seqno advances after INSERT
+--let $assert_cond = $seqno_final > $seqno_after
+--source include/assert.inc
+
+SELECT * FROM t1;
+
+DROP TABLE t1;

@@ -44,8 +44,8 @@ IF(WITH_WSREP AND NOT EMBEDDED_LIBRARY)
     wsrep_thd.cc
     wsrep_schema.cc
     wsrep_plugin.cc
-    wsrep_galera_replication.cc
-    wsrep_provider_grp.cc
+    wsrep_raft_plugin.cc
+    wsrep_provider_raft.cc
     service_wsrep.cc
     wsrep_thd_info_plugin.cc
     wsrep_cert_key_history.cc

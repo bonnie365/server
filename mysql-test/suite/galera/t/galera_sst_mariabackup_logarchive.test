@@ -40,6 +40,13 @@ if ($have_debug) {
 
 --source include/galera_end.inc
 
+#
+# In Raft there is only one SST at the beginning of test. Rest of the cases in raft case
+# SST is skipped because data directory has previous state that raft can use for
+# catchup. Therefore, SST script does not move previous SST log files to archive
+# as expexted and thus skip below counting of archive files.
+#
+if (!$galera_have_raft) {
 --list_files_write_file $MYSQLTEST_VARDIR/tmp/logarchive_list $MYSQLTEST_VARDIR/tmp/logarchive mariabackup.*.log.*.gz
 
 --perl
@@ -60,5 +67,6 @@ if ($have_debug) {
 EOF
 
 --remove_file $MYSQLTEST_VARDIR/tmp/logarchive_list
+}
 --remove_files_wildcard $MYSQLTEST_VARDIR/tmp/logarchive *
 --rmdir $MYSQLTEST_VARDIR/tmp/logarchive

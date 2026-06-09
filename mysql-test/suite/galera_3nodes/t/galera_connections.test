@@ -1,6 +1,4 @@
 --source include/galera_cluster.inc
---let $grp_skip_reason = Galera Plugin does not support connection tables yet
---source include/not_galera_plugin.inc
 --let $galera_version=26.4.23
 source ../wsrep/include/check_galera_version.inc;
 
@@ -40,23 +38,33 @@ SELECT * from t1;
 --connection node_1
 SHOW CREATE TABLE INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 SELECT @@wsrep_ssl_mode;
---let $wait_condition = SELECT COUNT(*) = 2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
+
+if ($galera_have_raft) {
+  --let $wait_count = 5
+}
+if (!$galera_have_raft) {
+    --let $wait_count = 2
+}
+
+--let $wait_condition = SELECT COUNT(*) = $wait_count FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 --source include/wait_condition.inc
-SELECT COUNT(*) AS EXPECT_2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
+--eval SELECT COUNT(*) = $wait_count FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 SELECT COUNT(*) AS EXPECT_3 FROM mysql.wsrep_cluster_members;
 
 --connection node_2
 SELECT @@wsrep_ssl_mode;
---let $wait_condition = SELECT COUNT(*) = 2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
+
+--let $wait_condition = SELECT COUNT(*) = $wait_count FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 --source include/wait_condition.inc
-SELECT COUNT(*) AS EXPECT_2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
+--eval SELECT COUNT(*) = $wait_count FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 SELECT COUNT(*) AS EXPECT_3 FROM mysql.wsrep_cluster_members;
 
 --connection node_3
 SELECT @@wsrep_ssl_mode;
---let $wait_condition = SELECT COUNT(*) = 2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
+
+--let $wait_condition = SELECT COUNT(*) = $wait_count FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 --source include/wait_condition.inc
-SELECT COUNT(*) AS EXPECT_2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
+--eval SELECT COUNT(*) = $wait_count FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS;
 SELECT COUNT(*) AS EXPECT_3 FROM mysql.wsrep_cluster_members;
 
 --connection node_1

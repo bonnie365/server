@@ -10,6 +10,8 @@
 --source include/galera_cluster.inc
 --source include/have_perfschema.inc
 --source include/big_test.inc
+--let $raft_skip_reason = The test is Galera specific
+--source include/not_raft_plugin.inc
 
 # Make sure that the test is operating on the right version of galera library.
 --let $galera_version=26.4.23

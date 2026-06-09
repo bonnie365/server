@@ -1,0 +1,46 @@
+connection node_3;
+connection node_2;
+connection node_1;
+connection node_3;
+connection node_2;
+connection node_1;
+connection node_1;
+# Node 1
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+expect_12
+12
+connection node_2;
+# Node 2
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+expect_12
+12
+connection node_3;
+# Node 3
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+expect_12
+12
+SET SESSION wsrep_sync_wait = 0;
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=1';
+SET GLOBAL wsrep_provider_options = 'gmcast.isolate=0';
+SET SESSION wsrep_sync_wait = DEFAULT;
+connection node_3;
+connection node_2;
+connection node_1;
+connection node_1;
+# Node 1
+SELECT COUNT(*) AS `expect_12`  FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+expect_12
+12
+connection node_2;
+# Node 2
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+expect_12
+12
+connection node_3;
+# Node 3
+SELECT COUNT(*) AS `expect_12` FROM INFORMATION_SCHEMA.RAFT_CLUSTER_CONNECTIONS;
+expect_12
+12
+disconnect node_3;
+disconnect node_2;
+disconnect node_1;

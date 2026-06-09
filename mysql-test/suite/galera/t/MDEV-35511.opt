@@ -1,1 +1,1 @@
---plugin-load=server_audit
+--plugin-load-add=server_audit

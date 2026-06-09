@@ -1,4 +1,4 @@
-/* Copyright 2024-2025 Codership Oy <http://www.codership.com>
+/* Copyright 2024-2026 Codership Oy <http://www.codership.com>
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -87,10 +87,10 @@ static int fill_wsrep_connections(THD *thd, TABLE_LIST *tables, Item *)
     WSREP_IS_OK(store_string(fields[CONNECTION_SCHEME], conn.scheme));
     WSREP_IS_OK(store_string(fields[LOCAL_ADDRESS], conn.local_address));
     WSREP_IS_OK(store_string(fields[REMOTE_ADDRESS], conn.remote_address));
-    WSREP_IS_OK(store_string(fields[CIPHER], conn.cipher));
-    WSREP_IS_OK(store_string(fields[CERTIFICATE_SUBJECT], conn.certificate_subject));
-    WSREP_IS_OK(store_string(fields[CERTIFICATE_ISSUER], conn.certificate_issuer));
-    WSREP_IS_OK(store_string(fields[CERTIFICATE_VERSION], conn.version));
+    WSREP_IS_OK(store_string(fields[CIPHER], conn.cipher.empty() ? "" : conn.cipher));
+    WSREP_IS_OK(store_string(fields[CERTIFICATE_SUBJECT], conn.certificate_subject.empty() ? "" : conn.certificate_subject));
+    WSREP_IS_OK(store_string(fields[CERTIFICATE_ISSUER], conn.certificate_issuer.empty() ? "" : conn.certificate_issuer));
+    WSREP_IS_OK(store_string(fields[CERTIFICATE_VERSION], conn.version.empty() ? "" : conn.version));
     WSREP_IS_OK(schema_table_store_record(thd, tables->table));
   }
 

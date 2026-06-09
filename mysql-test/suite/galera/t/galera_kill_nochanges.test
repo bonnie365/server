@@ -3,9 +3,8 @@
 #
 
 --source include/galera_cluster.inc
-# GRP loses quorum in this test and it cannot yet recover
-# from it.
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Raft cannot recover quorum after node kill with no changes
+--source include/not_raft_plugin.inc
 
 # Save original auto_increment_offset values.
 --let $node_1=node_1

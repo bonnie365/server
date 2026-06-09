@@ -6,8 +6,8 @@
 # commit transactions.
 #
 
---let $grp_skip_reason = Different flow control
---source include/not_galera_plugin.inc
+--let $raft_skip_reason = Different flow control
+--source include/not_raft_plugin.inc
 
 --source include/galera_cluster.inc
 --source include/have_innodb.inc

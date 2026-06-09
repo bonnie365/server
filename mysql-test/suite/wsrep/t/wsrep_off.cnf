@@ -7,11 +7,14 @@ wsrep-provider=@ENV.WSREP_PROVIDER
 log-bin
 binlog-format=row
 loose-wsrep_cluster_address=gcomm://
-loose-wsrep_node_address='127.0.0.1:@mysqld.1.#galera_port'
-loose-wsrep-incoming-address=127.0.0.1:@mysqld.1.port
 
 [mysqld.1]
 wsrep-on=OFF
 #galera_port=@OPT.port
 #ist_port=@OPT.port
 #sst_port=@OPT.port
+loose-wsrep_node_address='127.0.0.1:@mysqld.1.#galera_port'
+loose-wsrep_node_incoming_address=127.0.0.1:@mysqld.1.port
+loose-wsrep_sst_receive_address='127.0.0.1:@mysqld.1.#sst_port'
+loose-raft-listen-port=#galera_port
+loose-raft-sst-listen-port=#ist_port

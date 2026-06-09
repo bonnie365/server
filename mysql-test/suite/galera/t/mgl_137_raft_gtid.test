@@ -1,0 +1,20 @@
+# MGL-137: Using Raft seqno for binlog GTID
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+CREATE TABLE t1 (
+    id INT PRIMARY KEY,
+    data VARCHAR(100)
+) ENGINE=InnoDB;
+
+INSERT INTO t1 VALUES (1, 'test1');
+INSERT INTO t1 VALUES (2, 'test2');
+INSERT INTO t1 VALUES (3, 'test3');
+
+--source ../../galera/include/check_gtid_binlog_raft_seqno.inc
+
+ALTER TABLE t1 ADD COLUMN extra VARCHAR(50);
+--source ../galera/include/check_gtid_binlog_raft_seqno.inc
+
+# Cleanup
+DROP TABLE t1;

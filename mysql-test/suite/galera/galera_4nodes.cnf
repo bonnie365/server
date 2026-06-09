@@ -11,6 +11,7 @@ wsrep-provider=@ENV.WSREP_PROVIDER
 # wsrep-causal-reads=ON
 wsrep-sync-wait=15
 wsrep-debug=1
+loose-raft-follower-timeout=10000
 
 [mysqld.1]
 wsrep-on=1
@@ -24,9 +25,9 @@ wsrep_node_incoming_address=127.0.0.1:@mysqld.1.port
 wsrep_sst_receive_address='127.0.0.1:@mysqld.1.#sst_port'
 auto-increment-offset=1
 
-loose-galera-replication-node-id=node1
-loose-galera-replication-listen-port=@mysqld.1.#galera_port
-loose-galera-replication-sst-listen-port=@mysqld.1.#ist_port
+loose-raft-node-id=node1
+loose-raft-listen-port=@mysqld.1.#galera_port
+loose-raft-sst-listen-port=@mysqld.1.#ist_port
 
 [mysqld.2]
 wsrep-on=1
@@ -40,9 +41,9 @@ wsrep_node_incoming_address=127.0.0.1:@mysqld.2.port
 wsrep_sst_receive_address='127.0.0.1:@mysqld.2.#sst_port'
 auto-increment-offset=2
 
-loose-galera-replication-node-id=node2
-loose-galera-replication-listen-port=@mysqld.2.#galera_port
-loose-galera-replication-sst-listen-port=@mysqld.2.#ist_port
+loose-raft-node-id=node2
+loose-raft-listen-port=@mysqld.2.#galera_port
+loose-raft-sst-listen-port=@mysqld.2.#ist_port
 
 [mysqld.3]
 wsrep-on=1
@@ -56,9 +57,9 @@ wsrep_node_incoming_address=127.0.0.1:@mysqld.3.port
 wsrep_sst_receive_address='127.0.0.1:@mysqld.3.#sst_port'
 auto-increment-offset=3
 
-loose-galera-replication-node-id=node3
-loose-galera-replication-listen-port=@mysqld.3.#galera_port
-loose-galera-replication-sst-listen-port=@mysqld.3.#ist_port
+loose-raft-node-id=node3
+loose-raft-listen-port=@mysqld.3.#galera_port
+loose-raft-sst-listen-port=@mysqld.3.#ist_port
 
 [mysqld.4]
 wsrep-on=1
@@ -72,9 +73,9 @@ wsrep_node_incoming_address=127.0.0.1:@mysqld.4.port
 wsrep_sst_receive_address='127.0.0.1:@mysqld.4.#sst_port'
 auto-increment-offset=4
 
-loose-galera-replication-node-id=node4
-loose-galera-replication-listen-port=@mysqld.4.#galera_port
-loose-galera-replication-sst-listen-port=@mysqld.4.#ist_port
+loose-raft-node-id=node4
+loose-raft-listen-port=@mysqld.4.#galera_port
+loose-raft-sst-listen-port=@mysqld.4.#ist_port
 
 [sst]
 # SSL mode is disabled for SST unless tests specifically enable it.

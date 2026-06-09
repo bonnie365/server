@@ -13,6 +13,8 @@
 # Marked as big test as the failing attempt to join the node will take
 # long time.
 #
+--let $raft_skip_reason = Raft no support for wsrep-ssl-mode=SERVER_X509
+--source include/not_raft_plugin.inc
 --source include/not_asan.inc
 --source include/big_test.inc
 --source include/galera_cluster.inc
@@ -27,7 +29,7 @@
 --connection node_1
 CREATE TABLE t1(a int not null primary key) engine=InnoDB;
 INSERT INTO t1 VALUES (1);
-SELECT COUNT(*) > 0 FROM performance_schema.socket_instances WHERE EVENT_NAME LIKE '%wsrep%' OR EVENT_NAME LIKE '%grp%';
+SELECT COUNT(*) > 0 FROM performance_schema.socket_instances WHERE EVENT_NAME LIKE '%wsrep%' OR EVENT_NAME LIKE '%raft%';
 
 --connection node_2
 INSERT INTO t1 VALUES (2);

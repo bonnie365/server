@@ -72,3 +72,4 @@ CALL mtr.add_suppression("Event 3 Write_rows_v1 apply failed: .*, seqno");
 connection node_3;
 CALL mtr.add_suppression("Vote 0 \\(success\\) on (.*) is inconsistent with group. Leaving cluster.");
 CALL mtr.add_suppression("Plugin 'InnoDB' will be forced to shutdown");
+CALL mtr.add_suppression("Inconsistent with group. My vote is: <trivial>");
