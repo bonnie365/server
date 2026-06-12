@@ -316,8 +316,14 @@ ELSE()
       wsrep_sst_mariabackup
       wsrep_sst_backup
     )
-    INSTALL_LINK(wsrep_sst_rsync wsrep_sst_rsync_wan ${INSTALL_BINDIR} server-galera)
-    FOREACH(file ${WSREP_SCRIPTS})
+    # The following script is sourced from other SST scripts, so it should
+    # not be made executable.
+    SET(WSREP_SOURCE
+      wsrep_sst_common
+    )
+
+    INSTALL_LINK(wsrep_sst_rsync wsrep_sst_rsync_wan ${INSTALL_BINDIR} Server)
+    FOREACH(file ${WSREP_SOURCE})
       CONFIGURE_FILE(${CMAKE_CURRENT_SOURCE_DIR}/${file}.sh
         ${CMAKE_CURRENT_BINARY_DIR}/${file} ESCAPE_QUOTES @ONLY)
       INSTALL_SCRIPT(
