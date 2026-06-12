@@ -309,7 +309,7 @@ IF(WIN32)
     INSTALL_SCRIPT(${CMAKE_CURRENT_BINARY_DIR}/${file}.pl COMPONENT Server_Scripts)
   ENDFOREACH()
 ELSE()
-  IF(WITH_WSREP AND NOT WITHOUT_SERVER)
+  IF(WITH_WSREP)
     SET(WSREP_SCRIPTS
       wsrep_sst_mysqldump
       wsrep_sst_rsync
@@ -322,27 +322,19 @@ ELSE()
       wsrep_sst_common
     )
 
-    INSTALL_LINK(wsrep_sst_rsync wsrep_sst_rsync_wan ${INSTALL_BINDIR} Server)
+    INSTALL_LINK(wsrep_sst_rsync wsrep_sst_rsync_wan ${INSTALL_BINDIR} server-galera)
     FOREACH(file ${WSREP_SOURCE})
       CONFIGURE_FILE(${CMAKE_CURRENT_SOURCE_DIR}/${file}.sh
         ${CMAKE_CURRENT_BINARY_DIR}/${file} ESCAPE_QUOTES @ONLY)
-      INSTALL_SCRIPT(
+      IF(NOT ${file}_COMPONENT)
+        SET(${file}_COMPONENT Server)
+      ENDIF()
+      INSTALL(FILES
         ${CMAKE_CURRENT_BINARY_DIR}/${file}
         DESTINATION ${INSTALL_BINDIR}
-        COMPONENT server-galera
+        COMPONENT ${${file}_COMPONENT}
       )
-      EXECUTE_PROCESS(COMMAND chmod +x ${CMAKE_CURRENT_BINARY_DIR}/${file})
     ENDFOREACH()
-
-    # The following script is sourced from other SST scripts, so it should
-    # not be made executable.
-    CONFIGURE_FILE(${CMAKE_CURRENT_SOURCE_DIR}/wsrep_sst_common.sh
-      ${CMAKE_CURRENT_BINARY_DIR}/wsrep_sst_common ESCAPE_QUOTES @ONLY)
-    INSTALL(FILES
-      ${CMAKE_CURRENT_BINARY_DIR}/wsrep_sst_common
-      DESTINATION ${INSTALL_BINDIR}
-      COMPONENT server-galera
-    )
   ENDIF()
   IF (NOT WITHOUT_SERVER)
     SET(SERVER_SCRIPTS
@@ -370,6 +362,7 @@ ELSE()
     mytop
     mariadb-hotcopy
     ${SERVER_SCRIPTS}
+    ${WSREP_SCRIPTS}
   )
 
   FOREACH(file ${BIN_SCRIPTS})
