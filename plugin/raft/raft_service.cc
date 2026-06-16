@@ -170,7 +170,6 @@ static struct Raft_leader_tracker_status_observer
     current_leader_term = 0;
   }
   void on_leader_change() override {
-    raft::log_info() << "Current leader: " << leader_tracker->current_leader();
     const auto& cur_leader_str= leader_tracker->current_leader().id().to_string();
     const auto& cur_leader_term= leader_tracker->current_leader().term();
     std::lock_guard<std::mutex> lock{mutex};
