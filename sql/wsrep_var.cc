@@ -1,5 +1,5 @@
 /* Copyright 2008-2026 Codership Oy <http://www.codership.com>
-   Copyright 2025-2026 MariaDB plc <http://www.mariadb.com>
+   Copyright 2025-2026 MariaDB
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
