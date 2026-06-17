@@ -11,9 +11,9 @@ server-id=12
 [mysqld.3]
 wsrep_gtid_mode=0
 server-id=21
-read-only=true
+read-only=ON
 
 [mysqld.4]
 wsrep_gtid_mode=0
 server-id=22
-read-only=true
+read-only=ON

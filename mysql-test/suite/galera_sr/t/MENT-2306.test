@@ -62,6 +62,7 @@ STOP SLAVE;
 RESET SLAVE ALL;
 
 --connection node_1
+--source include/kill_binlog_dump_threads.inc
 SET SESSION WSREP_ON=OFF;
 RESET MASTER;
 SET SESSION WSREP_ON=ON;
