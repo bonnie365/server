@@ -26,9 +26,21 @@ ALTER IGNORE TABLE t1 LOCK=SHARED, ADD PRIMARY KEY (f1);
 SELECT COUNT(*) AS EXPECT_4 FROM t1;
 EXPECT_4
 4
+SELECT * FROM t1;
+f1
+1
+2
+3
+4
 connection node_2;
 SELECT COUNT(*) AS EXPECT_4 FROM t1;
 EXPECT_4
+4
+SELECT * FROM t1;
+f1
+1
+2
+3
 4
 DROP TABLE t1;
 CALL mtr.add_suppression("WSREP: Event 1 Query apply failed: 1, seqno -1");
