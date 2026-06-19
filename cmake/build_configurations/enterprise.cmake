@@ -53,6 +53,7 @@ SET(SBOM_DEFAULT 1)
 SET(PLUGIN_SPHINX NO CACHE STRING "")
 SET(PLUGIN_OQGRAPH NO CACHE STRING "")
 SET(PLUGIN_MROONGA NO CACHE STRING "")
+SET(PLUGIN_VIDEX NO CACHE STRING "")
 
 # MENT-4 Place not supported plugins in a separate dir
 SET(PLUGINS_NOT_SUPPORTED
@@ -83,6 +84,7 @@ SET(PLUGINS_NOT_SUPPORTED
   "test_versioning"
   "type_mysql_json"
   "wsrep_info"
+  "videx"
 )
 
 # MENT-112 MariaDB Enterprise to use 128 indexes
