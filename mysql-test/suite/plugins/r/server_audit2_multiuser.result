@@ -171,12 +171,16 @@ TIME,HOSTNAME,user1,localhost:PORT,ID,ID,DROP,d1,t1,
 TIME,HOSTNAME,user1,localhost:PORT,ID,ID,READ,mysql,proc,
 TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,proc,
 TIME,HOSTNAME,user1,localhost:PORT,ID,ID,WRITE,mysql,event,
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,user2,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'CREATE DATABASE d1',ID
 TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'CREATE TABLE d1.t1 (id int)',ID
 TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'DROP TABLE d1.t1',ID
 TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'DROP DATABASE d1',ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO d1.t1 VALUES (1)',ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'UPDATE d1.t1 SET id=2',ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'DELETE FROM d1.t1',ID

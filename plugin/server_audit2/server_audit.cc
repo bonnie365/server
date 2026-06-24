@@ -22,6 +22,7 @@
 #include <my_config.h>
 #include "my_counter.h"
 #include <assert.h>
+#include "sql_command.h"
 
 #ifndef _WIN32
 #define DO_SYSLOG
@@ -539,185 +540,9 @@ static struct st_mysql_show_var audit_status[]=
   {0,0,SHOW_UNDEF}
 };
 
-enum sa_keywords
-{
-  SQLCOM_NOTHING=0,
-  SQLCOM_DDL,
-  SQLCOM_DML,
-  SQLCOM_GRANT,
-  SQLCOM_CREATE_USER,
-  SQLCOM_ALTER_USER,
-  SQLCOM_CHANGE_MASTER,
-  SQLCOM_CREATE_SERVER,
-  SQLCOM_SET_OPTION,
-  SQLCOM_ALTER_SERVER,
-  SQLCOM_TRUNCATE,
-  SQLCOM_QUERY_ADMIN,
-  SQLCOM_DCL,
-  SQLCOM_FOUND=-1,
-};
 
-struct sa_keyword
-{
-  int length;
-  const char *wd;
-  struct sa_keyword *next;
-  enum sa_keywords type;
-};
+#define CLIENT_ERROR my_printf_error
 
-
-struct sa_keyword xml_word[]=
-{
-  {3, "XML", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword user_word[]=
-{
-  {4, "USER", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword data_word[]=
-{
-  {4, "DATA", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword server_word[]=
-{
-  {6, "SERVER", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword master_word[]=
-{
-  {6, "MASTER", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword password_word[]=
-{
-  {8, "PASSWORD", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword function_word[]=
-{
-  {8, "FUNCTION", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword statement_word[]=
-{
-  {9, "STATEMENT", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword procedure_word[]=
-{
-  {9, "PROCEDURE", 0, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword replace_user_word[]=
-{
-  {7, "REPLACE", user_word, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword or_replace_user_word[]=
-{
-  {2, "OR", replace_user_word, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword replace_server_word[]=
-{
-  {7, "REPLACE", server_word, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-struct sa_keyword or_replace_server_word[]=
-{
-  {2, "OR", replace_server_word, SQLCOM_FOUND},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword keywords_to_skip[]=
-{
-  {3, "SET", statement_word, SQLCOM_QUERY_ADMIN},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword not_ddl_keywords[]=
-{
-  {4, "DROP", user_word, SQLCOM_DCL},
-  {6, "CREATE", user_word, SQLCOM_DCL},
-  {6, "CREATE", or_replace_user_word, SQLCOM_DCL},
-  {6, "RENAME", user_word, SQLCOM_DCL},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword ddl_keywords[]=
-{
-  {4, "DROP", 0, SQLCOM_DDL},
-  {5, "ALTER", 0, SQLCOM_DDL},
-  {6, "CREATE", 0, SQLCOM_DDL},
-  {6, "RENAME", 0, SQLCOM_DDL},
-  {8, "TRUNCATE", 0, SQLCOM_DDL},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword dml_keywords[]=
-{
-  {2, "DO", 0, SQLCOM_DML},
-  {4, "CALL", 0, SQLCOM_DML},
-  {4, "LOAD", data_word, SQLCOM_DML},
-  {4, "LOAD", xml_word, SQLCOM_DML},
-  {6, "DELETE", 0, SQLCOM_DML},
-  {6, "INSERT", 0, SQLCOM_DML},
-  {6, "SELECT", 0, SQLCOM_DML},
-  {6, "UPDATE", 0, SQLCOM_DML},
-  {7, "HANDLER", 0, SQLCOM_DML},
-  {7, "REPLACE", 0, SQLCOM_DML},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword dml_no_select_keywords[]=
-{
-  {2, "DO", 0, SQLCOM_DML},
-  {4, "CALL", 0, SQLCOM_DML},
-  {4, "LOAD", data_word, SQLCOM_DML},
-  {4, "LOAD", xml_word, SQLCOM_DML},
-  {6, "DELETE", 0, SQLCOM_DML},
-  {6, "INSERT", 0, SQLCOM_DML},
-  {6, "UPDATE", 0, SQLCOM_DML},
-  {7, "HANDLER", 0, SQLCOM_DML},
-  {7, "REPLACE", 0, SQLCOM_DML},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword dcl_keywords[]=
-{
-  {6, "CREATE", user_word, SQLCOM_DCL},
-  {6, "CREATE", or_replace_user_word, SQLCOM_DCL},
-  {4, "DROP", user_word, SQLCOM_DCL},
-  {6, "RENAME", user_word, SQLCOM_DCL},
-  {5, "GRANT", 0, SQLCOM_DCL},
-  {6, "REVOKE", 0, SQLCOM_DCL},
-  {3, "SET", password_word, SQLCOM_DCL},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
-
-
-struct sa_keyword passwd_keywords[]=
-{
-  {3, "SET", password_word, SQLCOM_SET_OPTION},
-  {5, "ALTER", server_word, SQLCOM_ALTER_SERVER},
-  {5, "ALTER", user_word, SQLCOM_ALTER_USER},
-  {5, "GRANT", 0, SQLCOM_GRANT},
-  {6, "CREATE", user_word, SQLCOM_CREATE_USER},
-  {6, "CREATE", or_replace_user_word, SQLCOM_CREATE_USER},
-  {6, "CREATE", server_word, SQLCOM_CREATE_SERVER},
-  {6, "CREATE", or_replace_server_word, SQLCOM_CREATE_SERVER},
-  {6, "CHANGE", master_word, SQLCOM_CHANGE_MASTER},
-  {0, NULL, 0, SQLCOM_NOTHING}
-};
 
 #define MAX_KEYWORD 20
 
@@ -886,6 +711,75 @@ struct option_value
 #define EVENT_OPT_QUERY_DML_WRITE 64
 #define EVENT_OPT_QUERY_DML_READ 128
 #define EVENT_QUERY_DO_PARSE (8 | 16 | 32 | 64 | 128)
+
+static int sql_command_to_cmdtype(int sql_command)
+{
+  switch (sql_command)
+  {
+    case SQLCOM_ALTER_DB:
+    case SQLCOM_ALTER_DB_UPGRADE:
+    case SQLCOM_ALTER_FUNCTION:
+    case SQLCOM_ALTER_PROCEDURE:
+    case SQLCOM_ALTER_SEQUENCE:
+    case SQLCOM_ALTER_TABLE:
+
+    case SQLCOM_CREATE_DB:
+    case SQLCOM_CREATE_INDEX:
+    case SQLCOM_CREATE_PACKAGE:
+    case SQLCOM_CREATE_PACKAGE_BODY:
+    case SQLCOM_CREATE_PROCEDURE:
+    case SQLCOM_CREATE_SEQUENCE:
+    case SQLCOM_CREATE_SPFUNCTION:
+    case SQLCOM_CREATE_TABLE:
+    case SQLCOM_CREATE_TRIGGER:
+    case SQLCOM_CREATE_VIEW:
+
+    case SQLCOM_DROP_DB:
+    case SQLCOM_DROP_FUNCTION:
+    case SQLCOM_DROP_INDEX:
+    case SQLCOM_DROP_PACKAGE:
+    case SQLCOM_DROP_PACKAGE_BODY:
+    case SQLCOM_DROP_PROCEDURE:
+    case SQLCOM_DROP_SEQUENCE:
+    case SQLCOM_DROP_TABLE:
+    case SQLCOM_DROP_TRIGGER:
+    case SQLCOM_DROP_VIEW:
+
+    case SQLCOM_RENAME_TABLE:
+    case SQLCOM_TRUNCATE:
+      return EVENT_OPT_QUERY_DDL;
+    case SQLCOM_INSERT:
+    case SQLCOM_INSERT_SELECT:
+    case SQLCOM_UPDATE:
+    case SQLCOM_UPDATE_MULTI:
+    case SQLCOM_DELETE:
+    case SQLCOM_DELETE_MULTI:
+    case SQLCOM_REPLACE:
+    case SQLCOM_REPLACE_SELECT:
+    case SQLCOM_LOAD:
+    case SQLCOM_DO:
+    case SQLCOM_CALL:
+      return EVENT_OPT_QUERY_DML | EVENT_OPT_QUERY_DML_WRITE;
+    case SQLCOM_SELECT:
+      return EVENT_OPT_QUERY_DML | EVENT_OPT_QUERY_DML_READ;
+    case SQLCOM_CREATE_USER:
+    case SQLCOM_DROP_USER:
+    case SQLCOM_RENAME_USER:
+    case SQLCOM_ALTER_USER:
+
+    case SQLCOM_GRANT:
+    case SQLCOM_GRANT_ROLE:
+    case SQLCOM_REVOKE:
+    case SQLCOM_REVOKE_ROLE:
+    case SQLCOM_REVOKE_ALL:
+
+    case SQLCOM_CREATE_ROLE:
+    case SQLCOM_DROP_ROLE:
+      return EVENT_OPT_QUERY_DCL;
+    default:
+      return EVENT_OPT_ALL;
+  }
+}
 
 static struct option_value event_options[]=
 {
@@ -1701,7 +1595,6 @@ static int parse_databases(struct filter_cond *f, enum json_types s_type,
   *f->tables.t_hook= NULL;
   return 0;
 }
-static int filter_query_type(const char *query, struct sa_keyword *kwd);
 
 static int filter_table_match(struct filter_cond *c,
     MYSQL_CONST_LEX_STRING *db, MYSQL_CONST_LEX_STRING *name)
@@ -1758,32 +1651,15 @@ static int check_query_tables(struct connection_info *ci, struct filter_cond *c)
 
 static int any_fits(struct connection_info *ci, struct filter_cond *f);
 
-static const char *skip_set_statement(const char *query)
-{
-    if (filter_query_type(query, keywords_to_skip))
-    {
-      char fword[MAX_KEYWORD + 1];
-      int len;
-      do
-      {
-        len= get_next_word(query, fword);
-        query+= len ? len : 1;
-        if (len == 3 && strncmp(fword, "FOR", 3) == 0)
-          break;
-      } while (*query);
-
-      if (*query == 0)
-        return 0;
-    }
-    return query;
-}
-
 
 static int int_do_filter(struct connection_info *ci, struct filter_cond *c)
 {
   int mask= 1;
   struct filter_cond *cf;
   const char *query;
+
+  int cmd = thd_sql_command(ci->thd);
+  int cmdtype = sql_command_to_cmdtype(cmd);
 
   switch (c->func)
   {
@@ -1827,36 +1703,16 @@ static int int_do_filter(struct connection_info *ci, struct filter_cond *c)
     {
       const char *orig_query= query;
 
-      if (!(query= skip_set_statement(query)))
-        return 0;
-
-      if (c->query_mask & EVENT_OPT_QUERY_DDL)
-      {
-        if (!filter_query_type(query, not_ddl_keywords) &&
-            filter_query_type(query, ddl_keywords))
-          goto do_log_query;
-      }
-      if (c->query_mask & EVENT_OPT_QUERY_DML)
-      {
-        if (filter_query_type(query, dml_keywords))
-          goto do_log_query;
-      }
-      if (c->query_mask & EVENT_OPT_QUERY_DML_WRITE)
-      {
-        if (filter_query_type(query, dml_no_select_keywords))
-          goto do_log_query;
-      }
-      if (c->query_mask & EVENT_OPT_QUERY_DML_READ)
-      {
-        if (filter_query_type(query, dml_keywords) &&
-            !filter_query_type(query, dml_no_select_keywords))
-          goto do_log_query;
-      }
-      if (c->query_mask & EVENT_OPT_QUERY_DCL)
-      {
-        if (filter_query_type(query, dcl_keywords))
-          goto do_log_query;
-      }
+      if ((c->query_mask & EVENT_OPT_QUERY_DDL) && (cmdtype & EVENT_OPT_QUERY_DDL))
+         goto do_log_query;
+      if ((c->query_mask & EVENT_OPT_QUERY_DML) && (cmdtype & EVENT_OPT_QUERY_DML))
+        goto do_log_query;
+      if ((c->query_mask & EVENT_OPT_QUERY_DML_WRITE) && (cmdtype & EVENT_OPT_QUERY_DML_WRITE))
+        goto do_log_query;
+      if ((c->query_mask & EVENT_OPT_QUERY_DML_READ) && ((cmdtype & EVENT_OPT_QUERY_DML_READ)))
+        goto do_log_query;
+      if ((c->query_mask & EVENT_OPT_QUERY_DCL) && (cmdtype & EVENT_OPT_QUERY_DCL))
+        goto do_log_query;
 
       return 0;
 do_log_query:
@@ -1878,49 +1734,20 @@ do_log_query:
     {
       const char *orig_query= query;
 
-      if (filter_query_type(query, keywords_to_skip))
-      {
-        char fword[MAX_KEYWORD + 1];
-        int len;
-        do
-        {
-          len= get_next_word(query, fword);
-          query+= len ? len : 1;
-          if (len == 3 && strncmp(fword, "FOR", 3) == 0)
-            break;
-        } while (*query);
+      if ((c->mask & QUERY_OPT_DDL) && (cmdtype & EVENT_OPT_QUERY_DDL))
+        goto do_log_query_2;
 
-        if (*query == 0)
-          return 0;
-      }
+      if ((c->mask & QUERY_OPT_DML) && (cmdtype & EVENT_OPT_QUERY_DML))
+        goto do_log_query_2;
 
-      if (c->mask & QUERY_OPT_DDL)
-      {
-        if (!filter_query_type(query, not_ddl_keywords) &&
-            filter_query_type(query, ddl_keywords))
-          goto do_log_query_2;
-      }
-      if (c->mask & QUERY_OPT_DML)
-      {
-        if (filter_query_type(query, dml_keywords))
-          goto do_log_query_2;
-      }
-      if (c->mask & QUERY_OPT_DML_WRITE)
-      {
-        if (filter_query_type(query, dml_no_select_keywords))
-          goto do_log_query_2;
-      }
-      if (c->mask & QUERY_OPT_DML_READ)
-      {
-        if (filter_query_type(query, dml_keywords) &&
-            !filter_query_type(query, dml_no_select_keywords))
-          goto do_log_query_2;
-      }
-      if (c->mask & QUERY_OPT_DCL)
-      {
-        if (filter_query_type(query, dcl_keywords))
-          goto do_log_query_2;
-      }
+      if ((c->mask & QUERY_OPT_DML_WRITE) && (cmdtype & EVENT_OPT_QUERY_DML_WRITE))
+        goto do_log_query_2;
+
+      if ((c->mask & QUERY_OPT_DML_READ) && ((cmdtype & EVENT_OPT_QUERY_DML_READ)))
+        goto do_log_query_2;
+
+      if ((c->mask & QUERY_OPT_DCL) && (cmdtype & EVENT_OPT_QUERY_DCL))
+        goto do_log_query_2;
 
       return 0;
 do_log_query_2:
@@ -1996,7 +1823,6 @@ do_log_query_2:
 
   return 1;
 }
-
 
 static int any_fits(struct connection_info *ci, struct filter_cond *f)
 {
@@ -2799,76 +2625,6 @@ no_password:
 }
 
 
-static int filter_query_type(const char *query, struct sa_keyword *kwd)
-{
-  int qwe_in_list;
-  char fword[MAX_KEYWORD + 1], nword[MAX_KEYWORD + 1];
-  int len, nlen= 0;
-  const struct sa_keyword *l_keywords;
-  if (!query)
-    return SQLCOM_NOTHING;
-
-  while (*query && (is_space(*query) || *query == '(' || *query == '/'))
-  {
-    /* comment handling */
-    if (*query == '/' && query[1] == '*')
-    {
-      if (query[2] == '!')
-      {
-        query+= 3;
-        while (*query >= '0' && *query <= '9')
-          query++;
-        continue;
-      }
-      query+= 2;
-      while (*query)
-      {
-        if (*query=='*' && query[1] == '/')
-        {
-          query+= 2;
-          break;
-        }
-        query++;
-      }
-      continue;
-    }
-    query++;
-  }
-
-  qwe_in_list= SQLCOM_NOTHING;
-  if (!(len= get_next_word(query, fword)))
-    goto not_in_list;
-  query+= len+1;
-
-  l_keywords= kwd;
-  while (l_keywords->length)
-  {
-    if (l_keywords->length == len && strncmp(l_keywords->wd, fword, len) == 0)
-    {
-      if (l_keywords->next)
-      {
-        if (nlen == 0)
-        {
-          while (*query && is_space(*query))
-            query++;
-          nlen= get_next_word(query, nword);
-        }
-        if (filter_query_type(query, l_keywords->next) == SQLCOM_NOTHING)
-          goto do_loop;
-      }
-
-      qwe_in_list= l_keywords->type;
-      break;
-    };
-do_loop:
-    l_keywords++;
-  }
-
-not_in_list:
-  return qwe_in_list;
-}
-
-
 static int log_query(MYSQL_THD thd, struct connection_info *cn)
 {
   size_t csize;
@@ -2880,7 +2636,8 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
   int result;
   unsigned int query_len;
   char *big_buffer= NULL;
-  char esc_database[NAME_LEN * 2 + 1];
+  int sql_cmd = thd_sql_command(thd);
+  char esc_database[1024];
 
   csize= log_header(thd, message, message_size-1, &cn->query_time,
                     servhost, servhost_len,
@@ -2928,7 +2685,7 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
   if (query_log_limit > 0 && escaped_buffer_size > query_log_limit+2)
     escaped_buffer_size= query_log_limit+2;
 
-  switch (filter_query_type(skip_set_statement(cn->query), passwd_keywords))
+  switch (sql_cmd)
   {
     case SQLCOM_GRANT:
     case SQLCOM_CREATE_USER:
@@ -2954,8 +2711,8 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
     case SQLCOM_SET_OPTION:
       csize+= escape_string_hide_passwords(cn->query, query_len,
                                            escaped_buffer, escaped_buffer_size,
-                                           NULL, 0, NULL, 0,
-                                           "=", 1, 0);
+                                           "PASSWORD", 8, "=", 1,
+                                           "PASSWORD", 8, '(');
       break;
     default:
       csize+= escape_string(cn->query, query_len,
