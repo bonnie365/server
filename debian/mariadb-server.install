@@ -51,6 +51,8 @@ usr/lib/mysql/plugin/server_audit2.so
 usr/lib/mysql/plugin/simple_password_check.so
 usr/lib/mysql/plugin/sql_errlog.so
 usr/share/mariadb/not_supported/type_mysql_json.so
+usr/share/mariadb/not_supported/wsrep_info.so
+usr/lib/systemd/system/mariadb@bootstrap.service.d/use_galera_new_cluster.conf
 usr/lib/systemd/system/mariadb-extra@.socket
 usr/lib/systemd/system/mariadb.service
 usr/lib/systemd/system/mariadb@.service
