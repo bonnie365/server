@@ -101,6 +101,13 @@ public:
     std::visit([](auto& sock) { sock.cancel(); }, socket_);
   }
 
+  /** Non-throwing cancel. Sets @p ec to bad_descriptor when the socket is
+   * not open. */
+  void cancel(boost::system::error_code& ec)
+  {
+    std::visit([&ec](auto& sock) { sock.cancel(ec); }, socket_);
+  }
+
   void close()
   {
     std::visit([](auto& sock) { sock.close(); }, socket_);
@@ -109,6 +116,13 @@ public:
   int release()
   {
     return std::visit([](auto& sock) { return sock.release(); }, socket_);
+  }
+
+  /** Non-throwing release. Sets @p ec to bad_descriptor when the socket is
+   * not open. */
+  int release(boost::system::error_code& ec)
+  {
+    return std::visit([&ec](auto& sock) { return sock.release(ec); }, socket_);
   }
 
   boost::asio::io_context& get_io_context()
@@ -266,6 +280,13 @@ public:
   int release()
   {
     return std::visit([](auto& acc) { return acc.release(); }, acceptor_);
+  }
+
+  /** Non-throwing release. Sets @p ec to bad_descriptor when the acceptor is
+   * not open. */
+  int release(boost::system::error_code& ec)
+  {
+    return std::visit([&ec](auto& acc) { return acc.release(ec); }, acceptor_);
   }
 
   boost::asio::io_context& get_io_context()

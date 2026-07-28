@@ -21,6 +21,8 @@
 
 #include "craft/cluster_io_service.hpp"
 
+#include "async_stream_socket.hpp"
+
 #include "craft/client_rpc.hpp"
 #include "craft/filesystem.hpp"
 #include "craft/tcp_stream.hpp"
@@ -789,6 +791,100 @@ BOOST_FIXTURE_TEST_CASE(
   cluster_io_service_async_connection_handle, client_server_fixture)
 {
   // The test body is in the fixture constructor
+}
+
+namespace {
+// notify_disconnected() is not noexcept, unlike ClusterIoStream::shutdown(),
+// so it is the only way to make ~connection_handle()'s try block throw.
+struct ThrowingStatusObserver : public craft::IoService::StatusObserver {
+  bool notify_disconnected_called { false };
+  void notify_disconnected(ConnectionId) override
+  {
+    notify_disconnected_called = true;
+    throw std::runtime_error("injected notify_disconnected failure");
+  }
+};
+} // namespace
+
+// ~connection_handle() guards stream shutdown and disconnect notification
+// with a try/catch in the destructor body (see commit 5caee0d2's history:
+// a function-try-block there would rethrow on reaching the end of the
+// handler per [except.handle]/15, escaping the noexcept destructor). This
+// test drives an observer that actually throws from notify_disconnected(),
+// so the guard is exercised for real rather than sitting dead in the suite.
+BOOST_FIXTURE_TEST_CASE(
+  cluster_io_service_connection_handle_survives_observer_throw,
+  client_server_fixture)
+{
+  ThrowingStatusObserver observer;
+  client_io_service.register_status_observer(&observer);
+
+  BOOST_REQUIRE_NO_THROW(client_connection_handle.reset());
+  BOOST_REQUIRE(observer.notify_disconnected_called);
+
+  client_io_service.deregister_status_observer(&observer);
+}
+
+namespace {
+struct MinimalAsyncStreamSocket : craft::AsyncStreamSocket {
+  using craft::AsyncStreamSocket::AsyncStreamSocket;
+  std::shared_ptr<craft::AsyncStreamSocket> get_shared() override
+  {
+    return nullptr;
+  }
+};
+} // namespace
+
+// release() and cancel() must not throw on a socket which was never assigned
+// a stream: this is the state a connect failure leaves the handle in, below.
+// Testing it here, direct and unguarded, pins the noexcept contract itself -
+// going through ~connection_handle() alone would let a reverted release()
+// pass unnoticed, since its exception guard silently swallows the exception.
+BOOST_AUTO_TEST_CASE(async_stream_socket_release_cancel_unassigned)
+{
+  boost::asio::io_context ios;
+  MinimalAsyncStreamSocket socket { ios };
+
+  BOOST_REQUIRE(!socket.is_open());
+  BOOST_REQUIRE_NO_THROW(socket.cancel());
+
+  std::unique_ptr<craft::ClusterIoStream> stream;
+  BOOST_REQUIRE_NO_THROW(stream = socket.release());
+  BOOST_REQUIRE(!stream);
+}
+
+// When the stream factory cannot connect, async_connect() reports the error
+// together with a handle which never got a stream assigned. Destroying such a
+// handle must not throw: the destructor is noexcept, so an exception escaping
+// it terminates the process. Same for cancel(), which owners call while
+// tearing down.
+BOOST_AUTO_TEST_CASE(cluster_io_service_async_connect_failure_handle)
+{
+  craft::TcpStreamFactory stream_factory {};
+  craft::RpcReader reader;
+  craft::ClusterIoServiceParams io_params { 0. };
+  craft::ClusterIoService io_service { stream_factory, reader, io_params,
+    craft::ClusterIoService::allow_filter, "client" };
+
+  // A UNIX socket path with nothing listening fails in ::connect() right
+  // away, so the factory returns a null stream.
+  const auto missing_sock
+    = craft::fs::temp_directory_path() / "craft_ut_no_such_server.sock";
+  craft::fs::remove(missing_sock);
+
+  bool handler_called = false;
+  std::shared_ptr<craft::IoService::connection_handle> handle;
+  io_service.async_connect(craft::Address { missing_sock },
+    [&handler_called, &handle](auto ec, auto connection_handle) {
+      BOOST_REQUIRE(ec);
+      BOOST_REQUIRE(connection_handle);
+      handler_called = true;
+      handle = std::move(connection_handle);
+    });
+  BOOST_REQUIRE(handler_called);
+
+  BOOST_REQUIRE_NO_THROW(handle->cancel());
+  BOOST_REQUIRE_NO_THROW(handle.reset());
 }
 
 BOOST_FIXTURE_TEST_CASE(cluster_io_service_register_rest, client_server_fixture)

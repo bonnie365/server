@@ -601,8 +601,11 @@ void craft::ClusterIoServiceImpl::listen(const Address& address)
 void craft::ClusterIoServiceImpl::close()
 try {
   for (auto& acceptor_info : acceptors_) {
-    if (acceptor_info->acceptor.is_open()) {
-      acceptor_info->acceptor.release();
+    boost::system::error_code ec;
+    acceptor_info->acceptor.release(ec);
+    if (ec) {
+      LOG_DEBUG_F("cluster_io_service")
+        << "release on acceptor that is not open: " << ec.message();
     }
   }
   acceptors_.clear();

@@ -40,11 +40,13 @@ struct ClientFixture {
   std::shared_ptr<craft::LeaderTracker> leader_tracker {
     std::make_shared<craft::LeaderTracker>(ios, craft::Id { "lt" }, "")
   };
-  const craft::Client::Params params { 10 };
+  const craft::Client::Params params;
   craft::FakeStore state_store;
   craft::Client client { ios, client_id, state_id, leader_tracker, state_store,
     params };
-  ClientFixture()
+  ClientFixture(const craft::Client::Params& client_params
+    = craft::Client::Params { 10 })
+    : params { client_params }
   {
     leader_tracker->current_leader_hint(craft::LeaderInfo {
       server_id, craft::Address { "::1", 10001 }, craft::Term { 1 } });
@@ -55,7 +57,19 @@ struct ClientFixture {
 
 struct RegisteredClientFixture : ClientFixture
 {
-  RegisteredClientFixture() {
+  RegisteredClientFixture(const craft::Client::Params& client_params
+    = craft::Client::Params { 10 })
+    : ClientFixture { client_params }
+  {
+    do_register();
+  }
+
+  /* Register the client and complete the handshake with a success
+   * result from the server. Can be called again after Client::close()
+   * to emulate a reconnect. */
+  void do_register()
+  {
+    const auto expected_incarnation = client.incarnation() + 1;
     bool registered = false;
     client.register_client([&registered](auto status)
     {
@@ -73,7 +87,7 @@ struct RegisteredClientFixture : ClientFixture
       craft::RegisterClientResult::success });
 
     BOOST_REQUIRE_EQUAL(registered, true);
-    BOOST_REQUIRE_EQUAL(client.incarnation(), craft::IncarnationId{1});
+    BOOST_REQUIRE_EQUAL(client.incarnation(), expected_incarnation);
   }
 };
 
@@ -159,4 +173,59 @@ BOOST_FIXTURE_TEST_CASE(client_read_request_rejects_oversized,
   std::shared_ptr<const craft::Rpc> call;
   std::tie(target, call) = ios.pop_rpc();
   BOOST_REQUIRE(!call);
+}
+
+struct PipelinedClientFixture : RegisteredClientFixture {
+  static constexpr size_t payload_size { 64 };
+  PipelinedClientFixture(unsigned int max_pipeline_depth)
+    : RegisteredClientFixture { craft::Client::Params { max_pipeline_depth } }
+  {
+  }
+
+  /* Issue `count` requests of payload_size bytes and return the number
+   * of RPCs which reached the io service. Requests which the pipeline
+   * holds back in the waiting to send queue are not counted. */
+  size_t send_and_count(size_t count)
+  {
+    const std::vector<craft::Byte> payload(payload_size, 'x');
+    for (size_t i { 0 }; i < count; ++i) {
+      BOOST_REQUIRE(!client
+                       .request(craft::ConstBuffer { payload.data(),
+                                  payload.size() },
+                         craft::Index { 0 })
+                       .is_nil());
+    }
+    size_t sent { 0 };
+    while (ios.pop_rpc().second) {
+      ++sent;
+    }
+    return sent;
+  }
+};
+
+/* Depth which fits exactly two of the three requests. This is below the
+ * RpcPipeline default, so a configuration lost anywhere shows up as a
+ * changed number of RPCs in flight. */
+struct ShallowPipelineClientFixture : PipelinedClientFixture {
+  ShallowPipelineClientFixture()
+    : PipelinedClientFixture { 2 * payload_size }
+  {
+  }
+};
+
+/* The pipeline depth given in Client::Params must survive a
+ * close()/re-register cycle: close() must not widen a depth which the
+ * application deliberately configured below the pipeline default. The
+ * client is closed and re-registered on every cluster reconnect, so a
+ * depth lost here would serialize the client to a single request in
+ * flight for the rest of its lifetime. */
+BOOST_FIXTURE_TEST_CASE(client_shallow_pipeline_depth_survives_close,
+  ShallowPipelineClientFixture)
+{
+  BOOST_REQUIRE_EQUAL(send_and_count(3), 2);
+
+  client.close();
+  do_register();
+
+  BOOST_REQUIRE_EQUAL(send_and_count(3), 2);
 }

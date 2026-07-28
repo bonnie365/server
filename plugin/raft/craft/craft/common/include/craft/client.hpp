@@ -74,7 +74,7 @@ public:
     /** Maximum number of request bytes in RPC pipeline. If this limit
      * is exceeded, the Client waits for response from the Leader before
      * sending more requests. */
-    unsigned int max_pipeline_depth{10000000};
+    unsigned int max_pipeline_depth{RpcPipeline::default_max_depth};
   };
   /**
    * Construct Client.

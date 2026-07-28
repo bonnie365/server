@@ -196,6 +196,50 @@ BOOST_FIXTURE_TEST_CASE(test_rpc_pipeline_restart_call, rpc_pipeline_fixture)
   BOOST_REQUIRE(sent.size() == 5);
 }
 
+/* A default constructed pipeline must not throttle on ordinary requests.
+ * The default depth is a fallback for a caller which does not configure
+ * one, not a serialization point. */
+BOOST_FIXTURE_TEST_CASE(test_rpc_pipeline_default_max_depth, rpc_pipeline_fixture)
+{
+  static constexpr size_t call_count { 100 };
+  for (size_t i { 0 }; i < call_count; ++i) {
+    call(pipe.next_seqno(), i);
+  }
+  BOOST_REQUIRE_EQUAL(sent.size(), call_count);
+}
+
+/* reset() must clear the pipeline state but preserve the configured max
+ * depth, otherwise the owner of the pipeline silently loses its
+ * configuration. */
+BOOST_FIXTURE_TEST_CASE(test_rpc_pipeline_reset, rpc_pipeline_fixture)
+{
+  pipe.max_depth(2);
+  call(0, 1);
+  call(1, 2);
+  BOOST_REQUIRE_EQUAL(sent.size(), 2);
+
+  pipe.reset();
+  BOOST_REQUIRE_EQUAL(pipe.size(), 0);
+  BOOST_REQUIRE_EQUAL(pipe.depth(), 0);
+  BOOST_REQUIRE_EQUAL(pipe.next_seqno(), craft::RpcSeqno { 0 });
+
+  /* Depth of two bytes still in effect: the first two of three one byte
+   * calls are sent, the third one is held back. */
+  call(0, 3);
+  call(1, 4);
+  call(2, 5);
+  BOOST_REQUIRE_EQUAL(sent.size(), 4);
+
+  /* Results for the new incarnation are delivered in order, which also
+   * verifies that the expected result seqno was reset. */
+  result(0, 3);
+  result(1, 4);
+  result(2, 5);
+  BOOST_REQUIRE_EQUAL(received.size(), 3);
+  BOOST_REQUIRE_EQUAL(received[0], 3);
+  BOOST_REQUIRE_EQUAL(received[2], 5);
+}
+
 BOOST_FIXTURE_TEST_CASE(
   test_rpc_pipeline_reset_out_of_order_result, rpc_pipeline_fixture)
 {

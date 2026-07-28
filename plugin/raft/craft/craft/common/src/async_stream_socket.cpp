@@ -23,6 +23,8 @@
 
 #include "cluster_io_service_impl.hpp" // protocol_from_system_type()
 
+#include "craft/exception.hpp"
+
 #include <boost/asio/buffers_iterator.hpp>
 #include <boost/asio/post.hpp>
 
@@ -53,7 +55,13 @@ craft::AsyncStreamSocket::~AsyncStreamSocket()
 
 void craft::AsyncStreamSocket::assign(std::unique_ptr<ClusterIoStream> stream)
 {
-  assert(stream);
+  if (! stream) {
+    /* Throw rather than assert: release() returns a null stream for a socket
+     * which has already been released, and in a release build the assert
+     * would turn that into a null dereference below. */
+    CRAFT_THROW_ERROR(
+      RuntimeError, "Cannot assign a null stream to AsyncStreamSocket");
+  }
   LOG_DEBUG_F("async_stream_socket") << *this << " assign boost stream " << stream->log_id();
   stream_ = std::move(stream);
   stream_id_ = stream_->log_id();
@@ -67,10 +75,21 @@ void craft::AsyncStreamSocket::assign(std::unique_ptr<ClusterIoStream> stream)
   }
 }
 
-std::unique_ptr<craft::ClusterIoStream> craft::AsyncStreamSocket::release()
+std::unique_ptr<craft::ClusterIoStream>
+craft::AsyncStreamSocket::release() noexcept
 {
   LOG_DEBUG_F("async_stream_socket") << *this << " release stream";
-  socket_.release();
+  /* Must not throw: release() is called from destructors (see
+   * ~AsyncStreamSocket(), ClusterIoService::connection_handle and
+   * TcpConnection::close()). Boost reports bad_descriptor for a socket
+   * which was never assigned or has already been released, which is not an
+   * error here - there is simply no descriptor to hand back. */
+  boost::system::error_code ec;
+  socket_.release(ec);
+  if (ec) {
+    LOG_DEBUG_F("async_stream_socket")
+      << *this << " release on a socket that is not open: " << ec.message();
+  }
   return std::move(stream_);
 }
 
@@ -497,10 +516,18 @@ bool craft::AsyncStreamSocket::is_open() const
   return socket_.is_open();
 }
 
-void craft::AsyncStreamSocket::cancel()
+void craft::AsyncStreamSocket::cancel() noexcept
 {
   LOG_DEBUG_F("async_stream_socket") << *this << " cancel";
-  socket_.cancel();
+  /* Cancelling a socket which is not open has nothing to cancel. Owners call
+   * this while tearing down (LogObserver::cancel(), LogServer::close(),
+   * SstClient::close()) where the socket may already have been released. */
+  boost::system::error_code ec;
+  socket_.cancel(ec);
+  if (ec) {
+    LOG_DEBUG_F("async_stream_socket")
+      << *this << " cancel on a socket that is not open: " << ec.message();
+  }
 }
 
 std::optional<craft::Address>

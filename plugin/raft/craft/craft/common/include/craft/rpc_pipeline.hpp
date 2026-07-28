@@ -58,6 +58,12 @@ public:
   };
   using rpc_map = flat_map<key_type, value_type>;
 
+  /** Default maximum pipeline depth in bytes. Owners of a pipeline are
+   * expected to configure the depth explicitly with max_depth(). This
+   * default is deliberately high so that a missed configuration does not
+   * silently serialize the pipeline to one request in flight. */
+  static constexpr size_t default_max_depth { 10000000 };
+
   using call_handler_type
     = std::function<void(const std::shared_ptr<const Rpc>&, bool is_retrans)>;
   using result_handler_type
@@ -111,6 +117,16 @@ public:
    * @param cancel_func Function to handle cancellation.
    */
   void cancel(const cancel_handler_type& cancel_func);
+
+  /**
+   * Clear pipeline state so that the next call starts over from RPC
+   * seqno zero. Queued calls are discarded without notifying the
+   * caller, use cancel() before reset() if the pending calls must be
+   * completed with an error.
+   *
+   * The configured maximum depth is preserved.
+   */
+  void reset();
 
   /**
    * Set maximum batch size.

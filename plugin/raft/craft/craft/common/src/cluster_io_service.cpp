@@ -171,6 +171,12 @@ struct craft::ClusterIoService::connection_handle
     : AsyncStreamSocket { connection.io_service_.io_service() }
     , io_service_ { connection.io_service_ }
   {
+    /* assign() throws if the connection has already been released or
+     * closed. That only happens via TcpConnection::close(), which clears
+     * pending_/connections_ before releasing the stream, so a throw here
+     * never leaves the connection dangling in either registry. The
+     * exception is caught and logged by the REST dispatch caller
+     * (UriParser::parse_and_enqueue() in wire_protocol.cpp). */
     AsyncStreamSocket::assign(connection.release());
   }
 
@@ -201,12 +207,27 @@ struct craft::ClusterIoService::connection_handle
     return shared_from_this();
   }
 
-  ~connection_handle() override {
-    if (auto stream = release()) {
-      stream->shutdown();
-      io_service_.notify_observers(
-        [stream_ptr = stream.get()](
-          auto obs) { obs->notify_disconnected(stream_ptr); });
+  /* A handle can be destroyed without ever having been assigned a stream:
+   * async_connect() hands the caller a handle together with the error when
+   * the stream factory fails to connect. release() tolerates that, and the
+   * remaining teardown is guarded so that nothing escapes the destructor -
+   * an escaping exception terminates the process. */
+  ~connection_handle() override
+  {
+    /* The try block must be inside the destructor body: a function-try-block
+     * would rethrow the caught exception on reaching the end of the handler,
+     * terminating the process instead of guarding against it. */
+    try {
+      if (auto stream = release()) {
+        stream->shutdown();
+        io_service_.notify_observers(
+          [stream_ptr = stream.get()](
+            auto obs) { obs->notify_disconnected(stream_ptr); });
+      }
+    } catch (const std::exception& e) {
+      log_warn() << "Failed to shut down connection handle: " << e.what();
+    } catch (...) {
+      log_warn() << "Failed to shut down connection handle: unknown exception";
     }
   }
 };
@@ -232,7 +253,9 @@ void craft::ClusterIoService::async_connect(const Address& address,
   }
 
   if (!stream) {
-    /* The factory already logged the reason for the failure. */
+    /* The factory already logged the reason for the failure. The handle is
+     * passed on without a stream, so it must survive destruction without one
+     * (see ~connection_handle()). */
     completion_handler(make_system_error_code(ECONNREFUSED), handle);
     return;
   }

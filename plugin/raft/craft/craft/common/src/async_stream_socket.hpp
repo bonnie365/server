@@ -61,15 +61,21 @@ public:
    * object.
    *
    * @param stream Unique_ptr to the ClusterIoStream
+   *
+   * @throw RuntimeError if @p stream is null or has an unsupported protocol.
    */
   void assign(std::unique_ptr<ClusterIoStream> stream);
 
   /** Release ClusterIoStream from the AsyncStreamSocket. The ownership of the
    * ClusterIoStream is transferred to the caller.
    *
-   * @return Unique_ptr to the ClusterIoStream
+   * Safe to call on a socket which was never assigned or has already been
+   * released; a null stream is returned in that case. Called from
+   * destructors, must not throw.
+   *
+   * @return Unique_ptr to the ClusterIoStream, null if there is none
    */
-  std::unique_ptr<ClusterIoStream> release();
+  std::unique_ptr<ClusterIoStream> release() noexcept;
 
   /**
    * Wait until connecting socket becomes connected.
@@ -141,8 +147,9 @@ public:
   /** Return true if the underlying socket is a UNIX domain socket. */
   bool is_unix() const { return socket_.is_unix(); }
 
-  /** Cancel any pending IO operations on socket. */
-  void cancel();
+  /** Cancel any pending IO operations on socket. Safe to call on a socket
+   * which is not open. */
+  void cancel() noexcept;
 
   /** Return address of local endpoint. */
   std::optional<Address> local_address() const noexcept;

@@ -99,8 +99,20 @@ static const char* state_str(craft::TcpConnection::state const s)
 
 craft::TcpConnection::~TcpConnection()
 {
-  LOG_DEBUG_F("tcp_connection") << "tcp_connection destructor " << log_id();
-  close();
+  /* close() runs disconnect notifications and tears down the transport.
+   * Letting anything escape here terminates the process, and the last
+   * reference to a connection is commonly dropped from an IO handler.
+   * Note that the try block must be inside the destructor body: a
+   * function-try-block would rethrow the caught exception on reaching the
+   * end of the handler, terminating the process. */
+  try {
+    LOG_DEBUG_F("tcp_connection") << "tcp_connection destructor " << log_id();
+    close();
+  } catch (const std::exception& e) {
+    log_warn() << "Failed to close connection on destruction: " << e.what();
+  } catch (...) {
+    log_warn() << "Failed to close connection on destruction: unknown exception";
+  }
 }
 
 void craft::TcpConnection::async_connect(

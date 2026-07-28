@@ -29,7 +29,7 @@ craft::RpcPipeline::RpcPipeline()
   , waiting_send_()
   , waiting_result_()
   , waiting_result_size_()
-  , max_depth_(16)
+  , max_depth_(default_max_depth)
   , restarting_()
 {
 }
@@ -70,6 +70,18 @@ void craft::RpcPipeline::cancel(const cancel_handler_type& cancel_func)
     cancel_func(val.second.call);
   }
   waiting_send_.clear();
+}
+
+void craft::RpcPipeline::reset()
+{
+  next_seqno_ = RpcSeqno();
+  next_result_ = RpcSeqno();
+  waiting_send_.clear();
+  waiting_result_.clear();
+  waiting_result_size_ = 0;
+  restarting_ = false;
+  // Note: max_depth_ is intentionally left untouched. It is configured
+  // once by the owner of the pipeline and must survive a reset.
 }
 
 void craft::RpcPipeline::max_depth(size_t max_size)

@@ -255,7 +255,7 @@ void craft::Client::recover()
 void craft::Client::close()
 {
   connection_state_ = s_closed;
-  pipeline_ = RpcPipeline();
+  pipeline_.reset();
   last_handled_result_ = 0;
 }
 
