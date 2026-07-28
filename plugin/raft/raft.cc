@@ -62,6 +62,7 @@ int raft_leadership_priority= 0;
 ulonglong raft_event_store_file_size= 128ULL * 1024 * 1024;
 ulonglong raft_event_store_max_memory= 32ULL * 1024 * 1024;
 ulonglong raft_event_store_max_size= 512ULL * 1024 * 1024;
+ulonglong raft_applied_event_memory_limit= 128ULL * 1024 * 1024;
 char *raft_segment_id= 0;
 
 template <typename T>
@@ -185,6 +186,19 @@ MYSQL_SYSVAR_ULONGLONG(
     "Maximum total size of event store on disk in bytes",
     NULL, update_event_store_max_size, 512ULL * 1024 * 1024,
     1ULL * 1024 * 1024, 1000000ULL * 1024 * 1024, 0);
+
+/* Plugin local, the raft server process is not involved, so no update
+   function pushing the value to it. */
+MYSQL_SYSVAR_ULONGLONG(
+    applied_event_memory_limit, raft_applied_event_memory_limit, 0,
+    "Maximum amount of memory in bytes used by write set payloads of "
+    "replication events which have been received but not applied yet. "
+    "Once the limit is exceeded, the plugin stops receiving events from "
+    "the local raft server until enough events have been applied. The "
+    "limit is a soft one: a single write set larger than the limit is "
+    "always received. 0 disables the limit",
+    NULL, NULL, 128ULL * 1024 * 1024,
+    0, ULONGLONG_MAX, 0);
 
 static void update_flow_control_drift_limit(MYSQL_THD, struct st_mysql_sys_var *,
                                             void *var_ptr, const void *save)
@@ -430,6 +444,7 @@ static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(event_store_file_size),
     MYSQL_SYSVAR(event_store_max_memory),
     MYSQL_SYSVAR(event_store_max_size),
+    MYSQL_SYSVAR(applied_event_memory_limit),
     MYSQL_SYSVAR(heartbeat_timeout),
     MYSQL_SYSVAR(follower_timeout),
     MYSQL_SYSVAR(candidate_timeout),
@@ -664,8 +679,73 @@ static int show_event_batch_max(MYSQL_THD, struct st_mysql_show_var *var,
   return 0;
 }
 
+/* Applied event memory counters. The values live in atomics which cannot be
+   handed out to SHOW STATUS directly, so they are copied into a plain buffer
+   per call. */
+static int show_applied_event_memory_var(
+    const std::atomic<unsigned long long> &value,
+    struct st_mysql_show_var *var, void *buf)
+{
+  *(unsigned long long *) buf= value.load(std::memory_order_relaxed);
+  var->type= SHOW_ULONGLONG;
+  var->value= buf;
+  return 0;
+}
+
+static int show_applied_event_bytes(MYSQL_THD, struct st_mysql_show_var *var,
+                                    void *buf, struct system_status_var *,
+                                    enum enum_var_type)
+{
+  return show_applied_event_memory_var(raft_applied_event_memory_status.bytes,
+                                       var, buf);
+}
+
+static int show_applied_event_bytes_max(MYSQL_THD,
+                                        struct st_mysql_show_var *var,
+                                        void *buf, struct system_status_var *,
+                                        enum enum_var_type)
+{
+  return show_applied_event_memory_var(
+      raft_applied_event_memory_status.bytes_max, var, buf);
+}
+
+static int show_applied_event_count(MYSQL_THD, struct st_mysql_show_var *var,
+                                    void *buf, struct system_status_var *,
+                                    enum enum_var_type)
+{
+  return show_applied_event_memory_var(raft_applied_event_memory_status.events,
+                                       var, buf);
+}
+
+static int show_applied_event_memory_paused(MYSQL_THD,
+                                            struct st_mysql_show_var *var,
+                                            void *buf,
+                                            struct system_status_var *,
+                                            enum enum_var_type)
+{
+  return show_applied_event_memory_var(raft_applied_event_memory_status.paused,
+                                       var, buf);
+}
+
+static int show_applied_event_memory_pauses(MYSQL_THD,
+                                            struct st_mysql_show_var *var,
+                                            void *buf,
+                                            struct system_status_var *,
+                                            enum enum_var_type)
+{
+  return show_applied_event_memory_var(raft_applied_event_memory_status.pauses,
+                                       var, buf);
+}
+
 static struct st_mysql_show_var raft_status_variables[]= {
     {"CURRENT_LOG_INDEX", &raft_status.current_log_index, SHOW_SLONGLONG},
+    SHOW_FUNC_ENTRY("APPLIED_EVENT_BYTES", &show_applied_event_bytes),
+    SHOW_FUNC_ENTRY("APPLIED_EVENT_BYTES_MAX", &show_applied_event_bytes_max),
+    SHOW_FUNC_ENTRY("APPLIED_EVENT_COUNT", &show_applied_event_count),
+    SHOW_FUNC_ENTRY("APPLIED_EVENT_MEMORY_PAUSED",
+                    &show_applied_event_memory_paused),
+    SHOW_FUNC_ENTRY("APPLIED_EVENT_MEMORY_PAUSES",
+                    &show_applied_event_memory_pauses),
     SHOW_FUNC_ENTRY("FLOW_CONTROL_ACTIVE", &show_flow_control_active),
     SHOW_FUNC_ENTRY("FLOW_CONTROL_REQUESTED", &show_flow_control_requested),
     SHOW_FUNC_ENTRY("FLOW_CONTROL_QUEUE_LENGTH",

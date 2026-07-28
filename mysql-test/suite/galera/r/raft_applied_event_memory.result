@@ -1,0 +1,43 @@
+connection node_2;
+connection node_1;
+connection node_1;
+CREATE TABLE t1 (pk INT PRIMARY KEY AUTO_INCREMENT, payload LONGBLOB) ENGINE=InnoDB;
+connection node_2;
+SET SESSION wsrep_sync_wait = 0;
+SET GLOBAL wsrep_provider_options = 'dbug=d,apply_monitor_slave_enter_sync';
+connection node_1;
+SELECT COUNT(*) AS expect_16 FROM t1;
+expect_16
+16
+connection node_2;
+SELECT VARIABLE_VALUE + 0 <= 2 * 1024 * 1024 AS expect_1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_bytes_max';
+expect_1
+1
+expect_1
+1
+SET GLOBAL wsrep_provider_options = 'dbug=';
+SET GLOBAL wsrep_provider_options = 'signal=apply_monitor_slave_enter_sync';
+expect_1
+1
+connection node_2;
+SET GLOBAL raft_applied_event_memory_limit = 65536;
+connection node_1;
+INSERT INTO t1 (payload) VALUES (REPEAT('y', 1024 * 1024));
+connection node_2;
+connection node_2;
+SET GLOBAL raft_applied_event_memory_limit = 134217728;
+connection node_1;
+connection node_2;
+expect_1
+1
+SELECT COUNT(*) AS expect_27, SUM(LENGTH(payload)) AS expect_9447424 FROM t1;
+expect_27	expect_9447424
+27	9447424
+connection node_1;
+SELECT COUNT(*) AS expect_27, SUM(LENGTH(payload)) AS expect_9447424 FROM t1;
+expect_27	expect_9447424
+27	9447424
+connection node_2;
+SET SESSION wsrep_sync_wait = DEFAULT;
+connection node_1;
+DROP TABLE t1;

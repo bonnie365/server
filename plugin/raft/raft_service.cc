@@ -64,6 +64,7 @@
 Raft_status raft_status;
 Raft_event_store_status raft_event_store_status;
 Raft_flow_control_status raft_flow_control_status;
+Raft_applied_event_memory_status raft_applied_event_memory_status;
 Raft_server_latency_status raft_server_latency_status_data;
 Raft_event_batch_status raft_event_batch_status_data;
 craft::LatencyTracker raft_local_write_set_latency_tracker;
@@ -451,6 +452,37 @@ private:
   void connect_log_observer(craft::Index start_position);
   void recover_and_register_client();
 
+  /* Reasons for keeping the log observer paused. The observer has a single
+     paused flag, so the reasons must be tracked here and the observer
+     resumed only once the last reason is gone. Accessed from the IO thread
+     only. */
+  enum Log_observer_pause_reason
+  {
+    /* Waiting for a local NBO END to complete. */
+    PAUSE_NBO= 1 << 0,
+    /* Applied event memory budget exceeded. */
+    PAUSE_MEMORY= 1 << 1
+  };
+  void pause_log_observer(Log_observer_pause_reason reason);
+  void resume_log_observer(Log_observer_pause_reason reason);
+  /* Cancel the log observer and drop all pause reasons. LogObserver::cancel()
+     clears the observer's own paused flag, so the reasons must go with it. */
+  void cancel_log_observer();
+
+  /* Applied event memory accounting.
+
+     Charge the payload of a remote write set which is about to be handed
+     to the server, and pause event delivery if the total exceeds
+     raft_applied_event_memory_limit. */
+  void charge_applied_event(craft::Index index, size_t bytes);
+  /* Release everything charged at or below position, and resume event
+     delivery if the total dropped to the low watermark. */
+  void discharge_applied_events(craft::Index position);
+  /* Drop all outstanding charges. Called when the observer is restarted,
+     at which point the server side of the apply queue is drained or
+     discarded and the charges can no longer be discharged by position. */
+  void reset_applied_event_memory();
+
   /* Methods for leaving the cluster.
 
      1. Unregister client
@@ -576,6 +608,19 @@ private:
      Contains metadata for both NBO BEGIN and NBO END, plus pending
      local NBO_END write set pointer. */
   std::map<int64_t, Nbo_entry> m_nbo_map;
+  /* Bitmask of Log_observer_pause_reason. IO thread only. */
+  unsigned m_log_observer_pause_reasons{0};
+  /* Payload bytes charged per delivered remote write set, keyed by log
+     index. Kept in delivery (index) order so that discharging by position
+     is a prefix pop. IO thread only. */
+  struct Applied_event_charge
+  {
+    craft::Index index;
+    size_t bytes;
+  };
+  std::deque<Applied_event_charge> m_applied_event_charges;
+  /* Sum of m_applied_event_charges[].bytes. */
+  size_t m_applied_event_bytes{0};
   /* Voting result */
   struct Vote_result {
     /* Error voting result */
@@ -1181,7 +1226,7 @@ void Raft_replication_service::reconnect(craft::Index index,
   stop_session_keepalive_timer();
   change_state(&m_states.m_disconnected);
   m_client->close();
-  m_log_observer->cancel();
+  cancel_log_observer();
 
   cancel_requests();
 
@@ -1293,13 +1338,123 @@ void Raft_replication_service::become_connected(
   change_state(&m_states.m_connected);
 }
 
+void Raft_replication_service::pause_log_observer(
+    Log_observer_pause_reason reason)
+{
+  const auto prev= m_log_observer_pause_reasons;
+  m_log_observer_pause_reasons|= reason;
+  if (!prev)
+  {
+    m_log_observer->pause();
+  }
+}
+
+void Raft_replication_service::resume_log_observer(
+    Log_observer_pause_reason reason)
+{
+  m_log_observer_pause_reasons&= ~static_cast<unsigned>(reason);
+  if (!m_log_observer_pause_reasons)
+  {
+    m_log_observer->resume();
+  }
+}
+
+void Raft_replication_service::charge_applied_event(craft::Index index,
+                                                    size_t bytes)
+{
+  const auto limit= raft_applied_event_memory_limit;
+  if (limit == 0)
+  {
+    /* Accounting disabled. */
+    return;
+  }
+
+  m_applied_event_charges.push_back({index, bytes});
+  m_applied_event_bytes+= bytes;
+  raft_applied_event_memory_status.bytes= m_applied_event_bytes;
+  raft_applied_event_memory_status.events= m_applied_event_charges.size();
+  if (m_applied_event_bytes > raft_applied_event_memory_status.bytes_max)
+  {
+    raft_applied_event_memory_status.bytes_max= m_applied_event_bytes;
+  }
+
+  /* The check is deliberately made after the write set has been charged:
+     a single write set may be larger than the whole budget, and refusing
+     to deliver it would stall replication permanently. The budget is
+     therefore a soft one, exceeded by at most one write set. */
+  if (m_applied_event_bytes > limit &&
+      !(m_log_observer_pause_reasons & PAUSE_MEMORY))
+  {
+    raft::log_info() << "Pausing event delivery, applied event memory "
+                     << m_applied_event_bytes << " bytes in "
+                     << m_applied_event_charges.size()
+                     << " events exceeds raft_applied_event_memory_limit "
+                     << limit;
+    raft_applied_event_memory_status.paused= 1;
+    ++raft_applied_event_memory_status.pauses;
+    pause_log_observer(PAUSE_MEMORY);
+  }
+}
+
+void Raft_replication_service::discharge_applied_events(craft::Index position)
+{
+  /* release_committed() may be called out of order and for positions which
+     were never charged (locally originated write sets, view events). Pop
+     every charge at or below position: commit order is total, so a charge
+     below a committed position cannot be outstanding on the server any
+     more. This also sweeps up charges whose event failed to apply and
+     therefore never reached release_committed() on its own. */
+  while (!m_applied_event_charges.empty() &&
+         m_applied_event_charges.front().index <= position)
+  {
+    m_applied_event_bytes-= m_applied_event_charges.front().bytes;
+    m_applied_event_charges.pop_front();
+  }
+  raft_applied_event_memory_status.bytes= m_applied_event_bytes;
+  raft_applied_event_memory_status.events= m_applied_event_charges.size();
+
+  /* Resume at half the budget to avoid pausing and resuming once per
+     applied write set. */
+  if ((m_log_observer_pause_reasons & PAUSE_MEMORY) &&
+      m_applied_event_bytes <= raft_applied_event_memory_limit / 2)
+  {
+    raft::log_info() << "Resuming event delivery, applied event memory "
+                     << m_applied_event_bytes << " bytes";
+    raft_applied_event_memory_status.paused= 0;
+    resume_log_observer(PAUSE_MEMORY);
+  }
+}
+
+void Raft_replication_service::reset_applied_event_memory()
+{
+  m_applied_event_charges.clear();
+  m_applied_event_bytes= 0;
+  raft_applied_event_memory_status.bytes= 0;
+  raft_applied_event_memory_status.events= 0;
+  raft_applied_event_memory_status.paused= 0;
+}
+
+void Raft_replication_service::cancel_log_observer()
+{
+  m_log_observer->cancel();
+  m_log_observer_pause_reasons= 0;
+  reset_applied_event_memory();
+}
+
 void Raft_replication_service::connect_log_observer(craft::Index start_position)
 {
+  /* async_connect() below cancels the observer, which clears its paused
+     flag. Drop the pause reasons to match, along with any charge which has
+     not been discharged: delivery restarts from start_position, so the old
+     charges can never be matched against a released position again. */
+  m_log_observer_pause_reasons= 0;
+  reset_applied_event_memory();
+
   m_log_observer->error_handler([this](auto ec, auto message) {
     /* Errors are just logged, and we rely on liveness timer to restart
     * if there is no progress. */
     raft::log_info() << "Log observer error: " << ec << ": " << message;
-    m_log_observer->cancel();
+    cancel_log_observer();
   });
   m_log_observer->async_connect(
       make_local_address(), [this, start_position](auto ec) {
@@ -1787,7 +1942,7 @@ void Raft_replication_service::certify(rrp_write_set_t *write_set,
       raft::log_info() << "Resuming log observer after NBO END for completed "
                           "NBO: nbo_begin_seqno="
                        << write_set->nbo_begin_seqno;
-      m_log_observer->resume();
+      resume_log_observer(PAUSE_NBO);
       start_liveness_timer_for_connected();
       return;
     }
@@ -1888,6 +2043,10 @@ void Raft_replication_service::release_committed(int64_t position)
       raft_apply_start_times.erase(it);
     }
   }
+
+  /* The server is done with the write set payload of every event at or
+     below this position, so the memory charged for them can be released. */
+  discharge_applied_events(craft::Index(position));
 
   std::lock_guard<std::mutex> lock(m_last_committed_mutex);
   /* This method is called after commit is complete, outside of any
@@ -2168,7 +2327,7 @@ void Raft_replication_service::handle_nbo_end_success(
         << write_set->nbo_begin_seqno;
     raft::log_info() << "Pausing log observer to wait NBO end completion";
     stop_liveness_timer();
-    m_log_observer->pause();
+    pause_log_observer(PAUSE_NBO);
   }
 
   /* The NBO is fully resolved locally once its entry is erased above (the
@@ -2264,9 +2423,26 @@ bool Raft_replication_service::process_write_set_event(
     raft_apply_start_times.insert({index, std::chrono::steady_clock::now()});
   }
 
+  /* Payload of remote write sets which the server is going to queue for
+     applying. Only successfully certified write sets are queued (see
+     Wsrep_provider_raft::handle_write_set()); the rest are completed within
+     the handle_write_set() call below. Locally originated write sets carry a
+     server owned payload and are bounded by the number of client
+     connections, so they are not accounted for. Read before the call: the
+     write set may be freed by the server while handling it. */
+  const size_t charge_bytes=
+      (!is_local && write_set->cert_result == RRP_CERT_SUCCESS)
+          ? write_set->data.size
+          : 0;
+
   if (m_handler->handle_write_set(m_handler->context, write_set, is_local))
   {
     throw craft::RuntimeError("Failed to handle write set");
+  }
+
+  if (charge_bytes > 0)
+  {
+    charge_applied_event(event->index(), charge_bytes);
   }
   return false;
 }
@@ -2950,7 +3126,7 @@ void Raft_replication_service::cleanup()
   }
   stop_liveness_timer();
   m_client->close();
-  m_log_observer->cancel();
+  cancel_log_observer();
   m_io_service.cluster_disconnect();
   m_server->stop([](auto ec, const std::string &message) {
     if (ec) {

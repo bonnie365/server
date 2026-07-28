@@ -18,6 +18,7 @@
 
 #include <mysql/plugin_raft_replication.h>
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <string>
@@ -54,6 +55,7 @@ extern uint raft_flow_control_max_throttle_rate;
 extern unsigned long long raft_event_store_file_size;
 extern unsigned long long raft_event_store_max_memory;
 extern unsigned long long raft_event_store_max_size;
+extern unsigned long long raft_applied_event_memory_limit;
 extern uint raft_heartbeat_timeout;
 extern uint raft_follower_timeout;
 extern uint raft_candidate_timeout;
@@ -90,6 +92,29 @@ struct Raft_status
   long long flow_control_requested{};
   my_bool flow_control_active{};
 };
+
+/** Applied event memory accounting, see
+ * Raft_replication_service::charge_applied_event().
+ *
+ * Written from the IO thread only, read from client threads serving
+ * SHOW STATUS, hence the atomics. */
+struct Raft_applied_event_memory_status
+{
+  /** Payload bytes of remote write sets handed to the server which have
+   * not been reported committed yet. */
+  std::atomic<unsigned long long> bytes{0};
+  /** High water mark of bytes since server start. */
+  std::atomic<unsigned long long> bytes_max{0};
+  /** Number of write sets accounted in bytes. */
+  std::atomic<unsigned long long> events{0};
+  /** Non-zero while event delivery is paused because bytes exceeded
+   * raft_applied_event_memory_limit. */
+  std::atomic<unsigned long long> paused{0};
+  /** Number of times event delivery has been paused on the limit. */
+  std::atomic<unsigned long long> pauses{0};
+};
+
+extern Raft_applied_event_memory_status raft_applied_event_memory_status;
 
 /** Read current leader node ID into buf which has
  * maximum size of len.

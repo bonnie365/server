@@ -1,0 +1,15 @@
+!include ../galera_2nodes.cnf
+
+[mysqld.1]
+# Keep craft's index-drift throttling out of the way so that the assertions
+# below are about the byte budget only.
+loose-raft-flow-control-drift-limit=100000
+
+[mysqld.2]
+# Single applier so that stalling it at a sync point stalls the whole
+# apply queue.
+wsrep_slave_threads=1
+loose-raft-flow-control-drift-limit=100000
+# 1 MiB budget for write set payloads held by queued/in-flight applied
+# events. The test drives 8 MiB of write sets past it.
+loose-raft-applied-event-memory-limit=1048576

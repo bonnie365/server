@@ -1,0 +1,165 @@
+#
+# Applied event memory budget in the Raft plugin.
+#
+# The Raft plugin charges the payload size of every remote write set it hands to
+# the server against raft_applied_event_memory_limit, and discharges it when the
+# server reports the event committed. While the charge is over the limit, the
+# plugin pauses the craft LogObserver, which stops event delivery at the local
+# log server instead of letting the provider apply queue grow without bound.
+#
+# The test stalls node_2's single applier at a provider sync point, pushes 8 MiB
+# of write sets from node_1 past a 1 MiB budget, and checks that
+#
+#   - the observer pauses,
+#   - the charged bytes stay within the budget plus one write set,
+#   - delivery really stopped (node_2 has not queued all 16 write sets),
+#   - releasing the applier drains everything and clears the pause.
+#
+# It then checks the two edge cases that must not regress: a single write set
+# larger than the whole budget still applies (the budget is soft, at least one
+# event is always admitted), and a generous budget never pauses at all.
+#
+--source include/have_raft_plugin.inc
+--source include/have_innodb.inc
+--source include/galera_cluster.inc
+--source include/galera_have_debug_sync.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (pk INT PRIMARY KEY AUTO_INCREMENT, payload LONGBLOB) ENGINE=InnoDB;
+
+--connection node_2
+# Do not block on sync wait while the applier is parked at the sync point.
+SET SESSION wsrep_sync_wait = 0;
+
+# Make sure the DDL has been applied before the applier is stalled, so that the
+# stalled event is the first INSERT and not the CREATE TABLE.
+--let $wait_condition = SELECT COUNT(*) = 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'test' AND TABLE_NAME = 't1'
+--source include/wait_condition.inc
+
+--disable_query_log
+--let $memory_limit_orig = `SELECT @@GLOBAL.raft_applied_event_memory_limit`
+--let $pauses_before = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_memory_pauses'`
+--let $received_before = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_received'`
+--enable_query_log
+
+#
+# Part 1: the budget stops event delivery.
+#
+--let $galera_sync_point = apply_monitor_slave_enter_sync
+--source include/galera_set_sync_point.inc
+
+--connection node_1
+# 16 x 512 KiB, one write set each == 8 MiB against a 1 MiB budget.
+--disable_query_log
+--let $i = 0
+while ($i < 16)
+{
+  INSERT INTO t1 (payload) VALUES (REPEAT('x', 512 * 1024));
+  --inc $i
+}
+--enable_query_log
+SELECT COUNT(*) AS expect_16 FROM t1;
+
+--connection node_2
+# The single applier is parked inside the first INSERT event.
+--let $wait_condition = SELECT VARIABLE_VALUE = 'apply_monitor_slave_enter_sync' FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_debug_sync_waiters'
+--source include/wait_condition.inc
+
+# The plugin has paused the log observer on the budget.
+--let $wait_condition = SELECT VARIABLE_VALUE = 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_memory_paused'
+--source include/wait_condition.inc
+
+# The charge never exceeds the limit by more than one write set: 1 MiB limit plus
+# a 512 KiB write set, bounded here at 2 MiB. Without the budget this reaches
+# 8 MiB.
+SELECT VARIABLE_VALUE + 0 <= 2 * 1024 * 1024 AS expect_1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_bytes_max';
+
+# Delivery actually stopped: fewer than 16 of the 16 write sets sent in this
+# part have been queued for applying.
+--disable_query_log
+--eval SELECT VARIABLE_VALUE + 0 - $received_before < 16 AS expect_1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_received'
+--enable_query_log
+
+# Let the applier run: clear the sync point so the following events pass, then
+# release the parked one.
+--source include/galera_clear_sync_point.inc
+--source include/galera_signal_sync_point.inc
+
+--let $wait_timeout = 180
+--let $wait_condition = SELECT COUNT(*) = 16 FROM t1
+--source include/wait_condition.inc
+
+# Everything drained: observer resumed and the whole charge released.
+--let $wait_condition = SELECT VARIABLE_VALUE = 0 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_memory_paused'
+--source include/wait_condition.inc
+--let $wait_condition = SELECT VARIABLE_VALUE = 0 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_bytes'
+--source include/wait_condition.inc
+
+--disable_query_log
+--eval SELECT VARIABLE_VALUE + 0 > $pauses_before AS expect_1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_memory_pauses'
+--enable_query_log
+
+#
+# Part 2: a write set larger than the whole budget must still be applied. The
+# budget is soft - at least one event is always admitted - so this must not
+# deadlock.
+#
+--connection node_2
+SET GLOBAL raft_applied_event_memory_limit = 65536;
+
+--connection node_1
+INSERT INTO t1 (payload) VALUES (REPEAT('y', 1024 * 1024));
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 17 FROM t1
+--source include/wait_condition.inc
+--let $wait_condition = SELECT VARIABLE_VALUE = 0 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_bytes'
+--source include/wait_condition.inc
+
+#
+# Part 3: a generous budget never pauses.
+#
+--connection node_2
+SET GLOBAL raft_applied_event_memory_limit = 134217728;
+--disable_query_log
+--let $pauses_before = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_memory_pauses'`
+--enable_query_log
+
+--connection node_1
+--disable_query_log
+--let $i = 0
+while ($i < 10)
+{
+  INSERT INTO t1 (payload) VALUES (REPEAT('z', 1024));
+  --inc $i
+}
+--enable_query_log
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 27 FROM t1
+--source include/wait_condition.inc
+
+--disable_query_log
+--eval SELECT VARIABLE_VALUE + 0 = $pauses_before AS expect_1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'Raft_applied_event_memory_pauses'
+--enable_query_log
+
+# Both nodes agree. 16 x 512 KiB + 1 MiB + 10 x 1 KiB = 9447424 bytes.
+SELECT COUNT(*) AS expect_27, SUM(LENGTH(payload)) AS expect_9447424 FROM t1;
+
+--connection node_1
+SELECT COUNT(*) AS expect_27, SUM(LENGTH(payload)) AS expect_9447424 FROM t1;
+
+#
+# Cleanup
+#
+--connection node_2
+--disable_query_log
+--eval SET GLOBAL raft_applied_event_memory_limit = $memory_limit_orig
+--enable_query_log
+SET SESSION wsrep_sync_wait = DEFAULT;
+
+--connection node_1
+DROP TABLE t1;
