@@ -1,0 +1,127 @@
+include/master-slave.inc
+[connection master]
+connection slave;
+include/stop_slave.inc
+SET @sav_slave_run_triggers_for_rbr     = @@global.slave_run_triggers_for_rbr;
+SET @sav_slave_parallel_threads         = @@global.slave_parallel_threads;
+SET @sav_slave_parallel_mode            = @@global.slave_parallel_mode;
+SET @@global.slave_run_triggers_for_rbr = YES;
+SET @@global.slave_parallel_threads     = 4;
+SET @@global.slave_parallel_mode        = optimistic;
+include/start_slave.inc
+connection master;
+CREATE TABLE test.t1 (
+a INT NOT NULL,
+b INT DEFAULT NULL,
+c text,
+PRIMARY KEY (a),
+UNIQUE KEY b (b)
+) ENGINE=InnoDB;
+connection slave;
+connection slave;
+CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW
+BEGIN
+IF NEW.a = 10 THEN
+SET NEW.c = 'ins_ins: updated to NEW';
+ELSEIF NEW.a = 11 THEN
+SIGNAL SQLSTATE '02TRG';
+END IF;
+END|
+connection slave;
+INSERT INTO t1 (a, b, c) VALUES (101, 1001, 'dc1-A');
+INSERT INTO t1 (a, b, c) VALUES (102, 1002, 'dc1-B');
+INSERT INTO t1 (a, b, c) VALUES (103, 1003, 'dc1-C');
+connection master;
+INSERT INTO t1 (a, b, c) VALUES (101, 9001, 'dc2-A');
+INSERT INTO t1 (a, b, c) VALUES (102, 9002, 'dc2-B');
+INSERT INTO t1 (a, b, c) VALUES (103, 9003, 'dc2-C');
+connection slave;
+# Prove 1 of MENT-2812: Executed_triggers status must advance
+# Prove 2 of MENT-2812: SELECT must show values from master
+select * from t1;
+a	b	c
+101	9001	dc2-A
+102	9002	dc2-B
+103	9003	dc2-C
+connection slave;
+UPDATE t1 SET b=1 WHERE a=101;
+UPDATE t1 SET b=2 WHERE a=102;
+UPDATE t1 SET b=3 WHERE a=103;
+CREATE TRIGGER cdr_t1_uu FOR CONFLICT UPDATE_UPDATE ON t1 FOR EACH ROW BEGIN END;
+connection master;
+UPDATE t1 SET b=b+a WHERE a=101;
+UPDATE t1 SET b=b+a WHERE a=102;
+UPDATE t1 SET b=b+a WHERE a=103;
+connection slave;
+# Prove 1 of MENT-2812 remains: Executed_triggers status must advance
+# Prove 2 of MENT-2812 remains: SELECT must show values from master
+select * from t1;
+a	b	c
+101	9102	dc2-A
+102	9104	dc2-B
+103	9106	dc2-C
+connection slave;
+DELETE FROM t1 WHERE a=101;
+DELETE FROM t1 WHERE a=102;
+DELETE FROM t1 WHERE a=103;
+call mtr.add_suppression("mariadbd: Can.t find record in 't1'");
+CREATE TRIGGER cdr_t1_ud FOR CONFLICT UPDATE_DELETE ON t1 FOR EACH ROW BEGIN END;
+connection master;
+UPDATE t1 SET b=b*10 WHERE a=101;
+UPDATE t1 SET b=b*10 WHERE a=102;
+UPDATE t1 SET b=b*10 WHERE a=103;
+connection slave;
+# Prove 1 of MENT-2812 remains: Executed_triggers status must advance
+# Prove 2 of MENT-2812 remains: SELECT must show values from master
+select * from t1;
+a	b	c
+101	91020	dc2-A
+102	91040	dc2-B
+103	91060	dc2-C
+connection master;
+CREATE TABLE test.t2 (
+a INT NOT NULL,
+b INT DEFAULT NULL,
+PRIMARY KEY (a)
+) ENGINE=InnoDB;
+CREATE TRIGGER cdr_t2_ii FOR CONFLICT INSERT_INSERT ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_uu FOR CONFLICT UPDATE_UPDATE ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_ud FOR CONFLICT UPDATE_DELETE ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_du FOR CONFLICT DELETE_UPDATE ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_dd FOR CONFLICT DELETE_DELETE ON t2 FOR EACH ROW BEGIN END;
+connection slave;
+connection master;
+INSERT INTO t2 VALUES (7,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+INSERT INTO t2 VALUES (6,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+INSERT INTO t2 VALUES (5,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+INSERT INTO t2 VALUES (4,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+INSERT INTO t2 VALUES (3,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+INSERT INTO t2 VALUES (2,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+INSERT INTO t2 VALUES (1,1);
+UPDATE t2 SET b=b+a;
+DELETE FROM t2;
+connection slave;
+# Prove 1 of MENT-2812: Executed_triggers status must advance
+# Prove 2 data consistency
+include/diff_tables.inc [master:t2, slave:t2]
+connection master;
+DROP TABLE t2,t1;
+connection slave;
+include/stop_slave.inc
+SET @@global.slave_run_triggers_for_rbr = @sav_slave_run_triggers_for_rbr;
+SET @@global.slave_parallel_threads     = @sav_slave_parallel_threads;
+SET @@global.slave_parallel_mode        = @sav_slave_parallel_mode;
+include/start_slave.inc
+include/rpl_end.inc

@@ -1,0 +1,197 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+# References
+# MENT-2812 CDR INSERT_INSERT conflict routing does not engage under bidirectional (active-active) replication
+
+--connection slave
+
+source include/stop_slave.inc;
+SET @sav_slave_run_triggers_for_rbr     = @@global.slave_run_triggers_for_rbr;
+SET @sav_slave_parallel_threads         = @@global.slave_parallel_threads;
+SET @sav_slave_parallel_mode            = @@global.slave_parallel_mode;
+SET @@global.slave_run_triggers_for_rbr = YES;
+SET @@global.slave_parallel_threads     = 4;
+SET @@global.slave_parallel_mode        = optimistic;
+source include/start_slave.inc;
+
+--connection master
+CREATE TABLE test.t1 (
+    a INT NOT NULL,
+    b INT DEFAULT NULL,
+    c text,
+    PRIMARY KEY (a),
+    UNIQUE KEY b (b)
+) ENGINE=InnoDB;
+
+# Part 1. MENT-2812 case.
+
+# case A. The INSERT CDR failure close to in verbatim
+#
+
+# MENT-2812 INSERT-INSERT CDR trigger must fire (1) and must result
+#  in (2) the NEW record from master replacing the OLD existing on slave
+#  for other than PK 10,11 records.
+delimiter |;
+CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW
+BEGIN
+   IF NEW.a = 10 THEN
+     SET NEW.c = 'ins_ins: updated to NEW';
+   ELSEIF NEW.a = 11 THEN
+     SIGNAL SQLSTATE '02TRG';
+   END IF;
+END|
+delimiter ;|
+
+#  Terminal 1 (DC1): insert rows on slave directly
+--connection slave
+INSERT INTO t1 (a, b, c) VALUES (101, 1001, 'dc1-A');
+INSERT INTO t1 (a, b, c) VALUES (102, 1002, 'dc1-B');
+INSERT INTO t1 (a, b, c) VALUES (103, 1003, 'dc1-C');
+
+--let $status_var=  Executed_triggers
+let $value_0 = query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1);
+
+# Terminal 2 (DC2): insert SAME PK rows
+
+--connection master
+INSERT INTO t1 (a, b, c) VALUES (101, 9001, 'dc2-A');
+INSERT INTO t1 (a, b, c) VALUES (102, 9002, 'dc2-B');
+INSERT INTO t1 (a, b, c) VALUES (103, 9003, 'dc2-C');
+
+--sync_slave_with_master
+#--connection slave
+
+--echo # Prove 1 of MENT-2812: Executed_triggers status must advance
+--let $status_var=  Executed_triggers
+let $value_1 = query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1);
+if (`select $value_1 = $value_0`)
+{
+  die "*** CDR triggers did not executed as expected: $value_1 = $value_0";
+}
+--echo # Prove 2 of MENT-2812: SELECT must show values from master
+select * from t1;
+
+# case B1. Other CDRs checking, UPDATE
+
+--connection slave
+UPDATE t1 SET b=1 WHERE a=101;
+UPDATE t1 SET b=2 WHERE a=102;
+UPDATE t1 SET b=3 WHERE a=103;
+
+CREATE TRIGGER cdr_t1_uu FOR CONFLICT UPDATE_UPDATE ON t1 FOR EACH ROW BEGIN END;
+# remember last time measured CDR invocation count
+--let $value_0=$value_1
+
+--connection master
+UPDATE t1 SET b=b+a WHERE a=101;
+UPDATE t1 SET b=b+a WHERE a=102;
+UPDATE t1 SET b=b+a WHERE a=103;
+
+--sync_slave_with_master
+#--connection slave
+
+--echo # Prove 1 of MENT-2812 remains: Executed_triggers status must advance
+--let $status_var=  Executed_triggers
+let $value_1 = query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1);
+if (`select $value_1 = $value_0`)
+{
+  die "*** CDR triggers did not executed as expected: $value_1 = $value_0";
+}
+--echo # Prove 2 of MENT-2812 remains: SELECT must show values from master
+select * from t1;
+
+# case B2. Other CDRs checking, DELETE
+
+--connection slave
+DELETE FROM t1 WHERE a=101;
+DELETE FROM t1 WHERE a=102;
+DELETE FROM t1 WHERE a=103;
+call mtr.add_suppression("mariadbd: Can.t find record in 't1'");
+
+CREATE TRIGGER cdr_t1_ud FOR CONFLICT UPDATE_DELETE ON t1 FOR EACH ROW BEGIN END;
+# remember last time measured CDR invocation count
+--let $value_0=$value_1
+
+--connection master
+UPDATE t1 SET b=b*10 WHERE a=101;
+UPDATE t1 SET b=b*10 WHERE a=102;
+UPDATE t1 SET b=b*10 WHERE a=103;
+
+--sync_slave_with_master
+#--connection slave
+
+--echo # Prove 1 of MENT-2812 remains: Executed_triggers status must advance
+--let $status_var=  Executed_triggers
+let $value_1 = query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1);
+if (`select $value_1 = $value_0`)
+{
+  die "*** CDR triggers did not execute as expected: $value_1 = $value_0";
+}
+--echo # Prove 2 of MENT-2812 remains: SELECT must show values from master
+select * from t1;
+
+
+
+# Part 2. Prove CDR triggers keep their heads down as it must be the case when
+#         conflicts are caused solely be the optimistic scheduler.
+
+--connection master
+CREATE TABLE test.t2 (
+    a INT NOT NULL,
+    b INT DEFAULT NULL,
+    PRIMARY KEY (a)
+) ENGINE=InnoDB;
+
+CREATE TRIGGER cdr_t2_ii FOR CONFLICT INSERT_INSERT ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_uu FOR CONFLICT UPDATE_UPDATE ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_ud FOR CONFLICT UPDATE_DELETE ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_du FOR CONFLICT DELETE_UPDATE ON t2 FOR EACH ROW BEGIN END;
+CREATE TRIGGER cdr_t2_dd FOR CONFLICT DELETE_DELETE ON t2 FOR EACH ROW BEGIN END;
+
+--connection slave
+# remember last time measured CDR invocation count
+--let $value_0=$value_1
+
+--connection master
+# conflicting load for optimistic slave
+--let $iter=7
+while ($iter)
+{
+  eval INSERT INTO t2 VALUES ($iter,1);
+  UPDATE t2 SET b=b+a;
+  DELETE FROM t2;
+
+  --dec $iter
+}
+
+--sync_slave_with_master
+#--connection slave
+
+--echo # Prove 1 of MENT-2812: Executed_triggers status must advance
+--let $status_var=  Executed_triggers
+let $value_1 = query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1);
+if (`select $value_1 > $value_0`)
+{
+  die "*** CDR triggers executed unexpectedly: $value_1 > $value_0";
+}
+--echo # Prove 2 data consistency
+let $diff_tables= master:t2, slave:t2;
+source include/diff_tables.inc;
+
+
+# --- cleanup ---
+--connection master
+DROP TABLE t2,t1;
+
+--sync_slave_with_master
+
+source include/stop_slave.inc;
+SET @@global.slave_run_triggers_for_rbr = @sav_slave_run_triggers_for_rbr;
+SET @@global.slave_parallel_threads     = @sav_slave_parallel_threads;
+SET @@global.slave_parallel_mode        = @sav_slave_parallel_mode;
+source include/start_slave.inc;
+
+--source include/rpl_end.inc
+

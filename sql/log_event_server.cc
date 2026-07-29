@@ -6419,10 +6419,10 @@ void Rows_log_event::pack_info(Protocol *protocol)
 }
 
 /*
-  The method checks whether it is running by slave, and when so
-  whether the execution is not optimistic.
-  Having the mode optimistic but speculation isn't such indicates
-  "normal" execution.
+  The method checks whether that table has a PK, it is running by slave, and
+  when so whether the execution is *not* optimistic. Retry -
+    speculation == rpl_group_info::SPECULATE_WAIT -
+  in the parallel optimistic mode is not optimistic in this sense.
 
   Returns   true  when both condtions are true,
             flase otherwise.
@@ -6432,8 +6432,7 @@ bool Rows_log_event::is_cdr_conflict(int err, rpl_group_info *rgi,
 {
   return m_table->s->primary_key < MAX_KEY &&
          rgi->rli->mi /* not online alter and the likes */ &&
-	 (rgi->rli->mi->parallel_mode <=  SLAVE_PARALLEL_OPTIMISTIC &&
-	  rgi->speculation != rpl_group_info::SPECULATE_OPTIMISTIC);
+	 rgi->speculation != rpl_group_info::SPECULATE_OPTIMISTIC;
 }
 
 /**
