@@ -4,8 +4,6 @@
 #
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
---let $raft_skip_reason = Error Voting not supported by Raft Plugin
---source include/not_raft_plugin.inc
 
 --let $galera_connection_name = node_3
 --let $galera_server_number = 3
@@ -22,10 +20,10 @@ CREATE TABLE test.t1 (f1 INTEGER PRIMARY KEY) ENGINE=InnoDB;
 --connection node_2
 --let $wsrep_provider_orig = `SELECT @@wsrep_provider`
 --let $wsrep_cluster_address_orig = `SELECT @@wsrep_cluster_address`
-SET wsrep_on=OFF;
+SET GLOBAL wsrep_sync_wait=0;
+SET GLOBAL wsrep_on=OFF;
 INSERT INTO t1 VALUES (1);
 LOCK TABLE t1 WRITE;
-SET GLOBAL wsrep_sync_wait=0;
 
 --connection node_1
 INSERT INTO t1 VALUES (1);
@@ -33,21 +31,26 @@ SET GLOBAL wsrep_sync_wait=0;
 SET GLOBAL wsrep_provider_options = 'gmcast.isolate=1';
 
 --connection node_3
-# wait for node_1 to disappear
+--echo # wait for node_1 to disappear
 --let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
 --source include/wait_condition.inc
 
 --connection node_2
 UNLOCK TABLES;
-# wait to go non-Primary due to inconsistency voting
-#--let $wait_condition = SELECT VARIABLE_VALUE = 'non-Primary' FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_status';
-#--source include/wait_condition.inc
-# Somehow the above times out so we use connecting to node 3
+#
+# Node disconnects due to inconsistency voting
+#
+--let $wait_condition = SELECT VARIABLE_VALUE = 0 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
+--source include/wait_condition.inc
+--let $wait_condition = SELECT VARIABLE_VALUE = 'Disconnected' FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_status';
+--source include/wait_condition.inc
 
 --connection node_3
-# wait for node_1 to disappear
+--echo # wait for node_1 to disappear
+SET GLOBAL wsrep_sync_wait=0;
 --let $wait_condition = SELECT VARIABLE_VALUE = 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
 --source include/wait_condition.inc
+SET GLOBAL wsrep_sync_wait=15;
 
 --connection node_1
 SET GLOBAL wsrep_provider_options = 'gmcast.isolate=0';
@@ -66,6 +69,9 @@ CALL mtr.add_suppression("Slave SQL: Could not execute Write_rows event on table
 CALL mtr.add_suppression("WSREP: Event 3 Write_rows_v1 apply failed: 121, seqno");
 CALL mtr.add_suppression("WSREP: Node consistency compromized, leaving cluster\\.\\.\\.");
 CALL mtr.add_suppression("WSREP: Failed to apply write set: ");
+# raft
+CALL mtr.add_suppression("RAFT: Inconsistent with group. My vote is:");
+CALL mtr.add_suppression("WSREP: Applying error");
 
 # Restore original auto_increment_offset values.
 --source ../galera/include/auto_increment_offset_restore.inc
