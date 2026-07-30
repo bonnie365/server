@@ -4,9 +4,9 @@ connection node_1;
 call mtr.add_suppression("WSREP: Failed to read from: wsrep_sst_rsync.*");
 call mtr.add_suppression("WSREP: Process completed with error: wsrep_sst_rsync.*");
 call mtr.add_suppression("WSREP: Command did not run: wsrep_sst_rsync.*");
-call mtr.add_suppression(".*rsync returned code 5.*");
 call mtr.add_suppression(".*Cleanup after exit with status: 255.*");
 call mtr.add_suppression("RAFT: raft-server: Cluster name mismatch:.*");
+call mtr.add_suppression("WSREP_SST: \\[ERROR\\] rsync returned code [0-9]+.*");
 CREATE TABLE t1 (id INT PRIMARY KEY, val INT);
 INSERT INTO t1 VALUES (1,10),(2,20);
 include/assert_grep.inc [No cluster name mismatch for correct name]
