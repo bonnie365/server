@@ -50,6 +50,7 @@
 #include "craft/ptree.hpp"
 #include "craft/rpc_id.hpp"
 
+#include <boost/asio/io_context.hpp>
 #include <boost/circular_buffer.hpp>
 #include <boost/exception/diagnostic_information.hpp>
 #include <boost/optional.hpp>
@@ -452,10 +453,35 @@ private:
   void connect_log_observer(craft::Index start_position);
   void recover_and_register_client();
 
+  /* True if called from the thread currently driving m_io_service's event
+     loop (the Raft IO thread). Every plugin entry point that reaches into
+     IO-thread-only state below is marshaled onto that thread first: the
+     free functions at the bottom of this file (raft_release_committed,
+     raft_desync, raft_certify, ...) call m_io_service.post() before
+     touching any Raft_replication_service method, and craft callbacks
+     (apply_event, deliver_request, ...) are themselves invoked only from
+     within m_io_service's run() loop. Almost all public/IO-thread-only
+     methods assert this invariant with DBUG_ASSERT(running_on_io_thread())
+     as their first statement instead of taking a lock, so a reviewer or
+     reader looking at just that one function does not need to re-derive
+     the threading model from the call graph.
+
+     A couple of methods (deliver_disconnected(), as_ptree()) are also
+     called directly -- not via post() -- from raft_run()'s crash cleanup
+     path, on the IO thread but after m_io_service.stop() has already
+     ended run()'s dynamic extent; running_on_io_thread() alone would be
+     false there even though nothing else can be running concurrently.
+     Those two assert running_on_io_thread() || m_io_service.stopped()
+     instead. */
+  bool running_on_io_thread() const
+  {
+    return m_io_service.native_handle().get_executor().running_in_this_thread();
+  }
+
   /* Reasons for keeping the log observer paused. The observer has a single
      paused flag, so the reasons must be tracked here and the observer
-     resumed only once the last reason is gone. Accessed from the IO thread
-     only. */
+     resumed only once the last reason is gone. IO thread only, see
+     running_on_io_thread(). */
   enum Log_observer_pause_reason
   {
     /* Waiting for a local NBO END to complete. */
@@ -469,7 +495,8 @@ private:
      clears the observer's own paused flag, so the reasons must go with it. */
   void cancel_log_observer();
 
-  /* Applied event memory accounting.
+  /* Applied event memory accounting. IO thread only, see
+     running_on_io_thread().
 
      Charge the payload of a remote write set which is about to be handed
      to the server, and pause event delivery if the total exceeds
@@ -608,11 +635,12 @@ private:
      Contains metadata for both NBO BEGIN and NBO END, plus pending
      local NBO_END write set pointer. */
   std::map<int64_t, Nbo_entry> m_nbo_map;
-  /* Bitmask of Log_observer_pause_reason. IO thread only. */
+  /* Bitmask of Log_observer_pause_reason. IO thread only, see
+     running_on_io_thread(). */
   unsigned m_log_observer_pause_reasons{0};
   /* Payload bytes charged per delivered remote write set, keyed by log
      index. Kept in delivery (index) order so that discharging by position
-     is a prefix pop. IO thread only. */
+     is a prefix pop. IO thread only, see running_on_io_thread(). */
   struct Applied_event_charge
   {
     craft::Index index;
@@ -1056,6 +1084,7 @@ void Raft_replication_service::bootstrap(const std::string &cluster_name,
                                         int64_t start_position,
                                         int64_t bootstrap_seqno)
 {
+  DBUG_ASSERT(running_on_io_thread());
   m_io_service.set_cluster_name(cluster_name);
 
   /* Determine start_index before grastate.dat is created. This follows Galera convention where
@@ -1150,6 +1179,7 @@ void Raft_replication_service::connect(const std::string &cluster_name,
                                        const std::string &incoming_address,
                                        int64_t start_position)
 {
+  DBUG_ASSERT(running_on_io_thread());
   m_io_service.set_cluster_name(cluster_name);
 
   change_state(&m_states.m_connecting);
@@ -1208,6 +1238,7 @@ void Raft_replication_service::connect(const std::string &cluster_name,
 void Raft_replication_service::reconnect(craft::Index index,
                                         unsigned int reconnect_attempts)
 {
+  DBUG_ASSERT(running_on_io_thread());
   if (reconnect_attempts >= raft_max_reconnect_attempts)
   {
     CRAFT_RUNTIME_ERROR("Failed to reconnect after "
@@ -1243,6 +1274,7 @@ void Raft_replication_service::reconnect(craft::Index index,
 
 void Raft_replication_service::disconnect(std::function<void()> handler)
 {
+  DBUG_ASSERT(running_on_io_thread());
   if (m_current_state == &m_states.m_disconnected) {
     // Raft_replication_service::disconnect_mark_inconsistent() relies on the
     // handler to be called in this case! Don't remove.
@@ -1341,6 +1373,7 @@ void Raft_replication_service::become_connected(
 void Raft_replication_service::pause_log_observer(
     Log_observer_pause_reason reason)
 {
+  DBUG_ASSERT(running_on_io_thread());
   const auto prev= m_log_observer_pause_reasons;
   m_log_observer_pause_reasons|= reason;
   if (!prev)
@@ -1352,6 +1385,7 @@ void Raft_replication_service::pause_log_observer(
 void Raft_replication_service::resume_log_observer(
     Log_observer_pause_reason reason)
 {
+  DBUG_ASSERT(running_on_io_thread());
   m_log_observer_pause_reasons&= ~static_cast<unsigned>(reason);
   if (!m_log_observer_pause_reasons)
   {
@@ -1362,6 +1396,7 @@ void Raft_replication_service::resume_log_observer(
 void Raft_replication_service::charge_applied_event(craft::Index index,
                                                     size_t bytes)
 {
+  DBUG_ASSERT(running_on_io_thread());
   const auto limit= raft_applied_event_memory_limit;
   if (limit == 0)
   {
@@ -1398,6 +1433,7 @@ void Raft_replication_service::charge_applied_event(craft::Index index,
 
 void Raft_replication_service::discharge_applied_events(craft::Index position)
 {
+  DBUG_ASSERT(running_on_io_thread());
   /* release_committed() may be called out of order and for positions which
      were never charged (locally originated write sets, view events). Pop
      every charge at or below position: commit order is total, so a charge
@@ -1427,6 +1463,10 @@ void Raft_replication_service::discharge_applied_events(craft::Index position)
 
 void Raft_replication_service::reset_applied_event_memory()
 {
+  /* Also reached via cancel_log_observer() from cleanup() from
+     deliver_disconnected()'s post-stop() call from raft_run()'s crash
+     cleanup -- see the comment in deliver_disconnected(). */
+  DBUG_ASSERT(running_on_io_thread() || m_io_service.stopped());
   m_applied_event_charges.clear();
   m_applied_event_bytes= 0;
   raft_applied_event_memory_status.bytes= 0;
@@ -1436,6 +1476,10 @@ void Raft_replication_service::reset_applied_event_memory()
 
 void Raft_replication_service::cancel_log_observer()
 {
+  /* Also reached via cleanup() from deliver_disconnected()'s post-stop()
+     call from raft_run()'s crash cleanup -- see the comment in
+     deliver_disconnected(). */
+  DBUG_ASSERT(running_on_io_thread() || m_io_service.stopped());
   m_log_observer->cancel();
   m_log_observer_pause_reasons= 0;
   reset_applied_event_memory();
@@ -1699,6 +1743,7 @@ void Raft_replication_service::deliver_primary(
 void Raft_replication_service::deliver_non_primary(craft::Index index,
                                                   rrp_seqno_t seqno)
 {
+  DBUG_ASSERT(running_on_io_thread());
   RAFT_LOG_DEBUG_F("replication_service") << "Deliver non prim view";
   std::vector<rrp_member_t> members;
   rrp_member_t member= init_rrp_member(m_own_id);
@@ -1723,6 +1768,12 @@ void Raft_replication_service::deliver_non_primary(craft::Index index,
 
 void Raft_replication_service::deliver_disconnected(craft::Index index)
 {
+  /* Also called directly from raft_run()'s post-exception cleanup, on the
+     same thread that drove m_io_service but after io_service->run() has
+     already returned and m_io_service.stop() has been called -- at that
+     point running_on_io_thread() is false (run()'s dynamic extent has
+     ended) even though no concurrent dispatch can be happening. */
+  DBUG_ASSERT(running_on_io_thread() || m_io_service.stopped());
   if (m_disconnect_delivered)
   {
     return;
@@ -1771,6 +1822,7 @@ void Raft_replication_service::wakeup_waiters()
 
 void Raft_replication_service::sync_wait(rrp_command_handler_t handler)
 {
+  DBUG_ASSERT(running_on_io_thread());
   /* Note that we handle read events in Paused state to allow sync wait
      for SHOW STATUS during RSU. */
   if (m_current_state != &m_states.m_primary &&
@@ -1799,6 +1851,7 @@ void Raft_replication_service::sync_wait(rrp_command_handler_t handler)
 
 void Raft_replication_service::submit_apply_error_vote(rrp_apply_error_t* const ae)
 {
+  DBUG_ASSERT(running_on_io_thread());
   ae->sender_id= raft_make_rrp_id(m_own_id);
 
   DBUG_ASSERT(!m_last_committed_mutex.try_lock());
@@ -1906,6 +1959,7 @@ void Raft_replication_service::certify(rrp_write_set_t *write_set,
                                        bool (*is_bf_aborted)(void *),
                                        void *ctx)
 {
+  DBUG_ASSERT(running_on_io_thread());
   /* For NBO_END, look up the if the corresponding NBO entry has already
    * been completed. */
   const Nbo_begin_meta *nbo_begin_meta= nullptr;
@@ -2031,6 +2085,8 @@ void Raft_replication_service::certify(rrp_write_set_t *write_set,
 
 void Raft_replication_service::release_committed(int64_t position)
 {
+  DBUG_ASSERT(running_on_io_thread());
+
   /* Record apply latency for this position */
   {
     std::lock_guard<std::mutex> lock(raft_apply_latency_mutex);
@@ -2091,6 +2147,7 @@ void Raft_replication_service::release_committed(int64_t position)
 
 void Raft_replication_service::cancel_certify(rrp_write_set_t *write_set)
 {
+  DBUG_ASSERT(running_on_io_thread());
   write_set->cert_result= RRP_CERT_CANCEL;
   const auto ret= m_handler->handle_write_set(m_handler->context, write_set,
                                               /* local */ true);
@@ -2102,6 +2159,7 @@ void Raft_replication_service::cancel_certify(rrp_write_set_t *write_set)
 
 void Raft_replication_service::desync(rrp_command_handler_t handler)
 {
+  DBUG_ASSERT(running_on_io_thread());
   if ((m_current_state != &m_states.m_primary &&
        m_current_state != &m_states.m_paused) ||
       !m_desync_wait_handlers.empty()) {
@@ -2118,6 +2176,7 @@ void Raft_replication_service::desync(rrp_command_handler_t handler)
 
 void Raft_replication_service::resync(rrp_command_handler_t handler)
 {
+  DBUG_ASSERT(running_on_io_thread());
   if ((m_current_state != &m_states.m_primary &&
       m_current_state != &m_states.m_paused)  ||
       !m_desync_wait_handlers.empty()) {
@@ -2134,6 +2193,7 @@ void Raft_replication_service::resync(rrp_command_handler_t handler)
 
 void Raft_replication_service::pause(rrp_command_handler_t handler)
 {
+  DBUG_ASSERT(running_on_io_thread());
   handler.handle(handler.ctx, 0, nullptr);
   m_states.m_paused.m_state_to_return= m_current_state;
   change_state(&m_states.m_paused);
@@ -2141,6 +2201,7 @@ void Raft_replication_service::pause(rrp_command_handler_t handler)
 
 void Raft_replication_service::resume(rrp_command_handler_t handler)
 {
+  DBUG_ASSERT(running_on_io_thread());
   DBUG_ASSERT(m_current_state == &m_states.m_paused);
   DBUG_ASSERT(m_states.m_paused.m_state_to_return);
   handler.handle(handler.ctx, 0, nullptr);
@@ -2149,6 +2210,7 @@ void Raft_replication_service::resume(rrp_command_handler_t handler)
 
 void Raft_replication_service::sst_sent(rrp_seqno_t seqno, int err)
 {
+  DBUG_ASSERT(running_on_io_thread());
   if (m_sst_request_handle)
   {
     std::ostringstream os;
@@ -2172,6 +2234,9 @@ void Raft_replication_service::sst_sent(rrp_seqno_t seqno, int err)
 
 boost::property_tree::ptree Raft_replication_service::as_ptree() const
 {
+  /* Also called directly from raft_run()'s post-exception cleanup, after
+     m_io_service.stop() -- see the comment in deliver_disconnected(). */
+  DBUG_ASSERT(running_on_io_thread() || m_io_service.stopped());
   boost::property_tree::ptree state;
   state.add_child("ios", m_io_service.as_ptree());
   state.add_child("client", m_client->as_ptree());
