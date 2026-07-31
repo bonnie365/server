@@ -1483,7 +1483,7 @@ Wsrep_provider_raft::connect(const std::string &cluster_name,
   }
 
   m_closed= false;
-  m_last_committed_error= false;
+  m_last_committed_error.store(false, std::memory_order_relaxed);
   /* We assume gapless monotonically increasing seqnos from the
      provider. However, leaving the cluster also consumes a seqno
      which is currently not visible for us in leave view. Therefore
@@ -1729,6 +1729,8 @@ Wsrep_provider_raft::run_applier(wsrep::high_priority_service *applier_ctx)
   // Atomic for sanity check at the end of the method
   static std::atomic<int> n_appliers;
   ++n_appliers;
+  bool applier_error= false;
+
   while (true)
   {
     mysql_mutex_lock(&m_events_mutex);
@@ -1784,8 +1786,22 @@ Wsrep_provider_raft::run_applier(wsrep::high_priority_service *applier_ctx)
      * monitor blocks all following threads. */
     remote_sync_wait(current_thd, "local_monitor_slave_enter_sync");
 
-    // TODO(denis): Handle apply error.
-    evt->apply(*this, applier_ctx);
+    if (evt->apply(*this, applier_ctx) && !applier_error)
+    {
+      /* The event failed to apply or commit. For a certified write set this
+         has already gone through the commit order error vote
+         (commit_order_leave() -> check_apply_error()), which sets
+         m_last_committed_error and, on a lost vote, makes the plugin
+         gracefully disconnect from the cluster
+         (Raft_replication_service::handle_inconsistency()). Once
+         m_last_committed_error is set, wait_for_committed_slow() fails
+         immediately for every subsequent event, so no later write set is
+         applied or committed on top of the failure. There is nothing more
+         to do here than record and report the failure - the applier must
+         keep draining the queue, exactly like on a clean shutdown, until
+         the resulting final view event arrives and closes it. */
+      applier_error= true;
+    }
 
     bool broadcast= false, bail_out= false;
     mysql_mutex_lock(&m_events_mutex);
@@ -1832,7 +1848,7 @@ Wsrep_provider_raft::run_applier(wsrep::high_priority_service *applier_ctx)
     mysql_mutex_unlock(&m_events_mutex);
   }
   DBUG_ASSERT(n_appliers.load() >= 0);
-  return success;
+  return applier_error ? error_provider_failed : success;
 }
 
 int Wsrep_provider_raft::start_transaction(wsrep::ws_handle &ws_handle)
@@ -2463,14 +2479,23 @@ int Wsrep_provider_raft::wait_for_committed_slow(wsrep::seqno seqno,
      performed by the writer thread before reaching wakeup_waiters() are
      visible to us if we observe that the bound has advanced past seqno.
      If the bound has not advanced, fall through and take the mutex; the
-     re-check under the mutex is authoritative. */
-  if (m_last_committed_low.load(std::memory_order_acquire) >= seqno.get())
+     re-check under the mutex is authoritative.
+     The error flag must be checked here too, not only in the slow path
+     below: update_last_committed() advances m_last_committed_low for a
+     failed seqno exactly as it would for a successful one, so a
+     dependent waiting on that same (failed) seqno would otherwise see
+     the bound already satisfied and return success via this fast path,
+     without ever reaching the mutex-protected error check. */
+  if (!m_last_committed_error.load(std::memory_order_acquire) &&
+      m_last_committed_low.load(std::memory_order_acquire) >= seqno.get())
   {
     return 0;
   }
 
   mysql_mutex_lock(&m_last_committed_mutex);
-  if (m_last_committed_error)
+  /* Re-check under the mutex: error flag may have been set between the
+     lock-free read above and the lock acquisition. */
+  if (m_last_committed_error.load(std::memory_order_relaxed))
   {
     mysql_mutex_unlock(&m_last_committed_mutex);
     return 1;
@@ -2530,8 +2555,9 @@ void Wsrep_provider_raft::interrupt_apply_order_waiters(int error)
 {
   mysql_mutex_lock(&m_last_committed_mutex);
   /* Mark global error state to interrupt any future wait_for_committed_slow()
-   * calls. */
-  m_last_committed_error= true;
+   * calls.  Release store pairs with the acquire load in
+   * wait_for_committed_slow()'s lock-free fast path. */
+  m_last_committed_error.store(true, std::memory_order_release);
   for (auto& entry : m_last_committed_waiters)
   {
     entry.second->error= error;

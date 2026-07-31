@@ -93,6 +93,10 @@ push @::global_suppressions,
      # Remove-from-cluster can fail when the cluster is shutting down or
      # partitioned (same scenario as the Disconnect suppression above).
      qr/raft-server: Remove from cluster failed:/,
+     # sometimes io_setup and io_uring_queue_init may fail
+     qr/mariadbd: io_uring_queue_init/,
+     qr/Warning: io_setup/,
+     qr/InnoDB: native AIO failed:/,
    );
 
 sub which($) { return `sh -c "command -v $_[0]"` }

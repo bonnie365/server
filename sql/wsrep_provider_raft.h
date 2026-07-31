@@ -315,10 +315,15 @@ private:
   mutable std::map<wsrep::seqno, std::shared_ptr<waiters_entry>>
       m_last_committed_waiters;
   /* Flag denoting that m_last_committed_waiters contains an entry
-     with error. Protected by m_last_committed_mutex. This needs to be
-     separate from m_closed to avoid appliers exiting before all
-     view events have been processed. */
-  bool m_last_committed_error;
+     with error. This needs to be separate from m_closed to avoid
+     appliers exiting before all view events have been processed.
+     update_last_committed() advances m_last_committed_low for a failed
+     seqno exactly as it would for a successful one, so a dependent
+     waiting on that same seqno can hit wait_for_committed_slow()'s
+     lock-free fast path and never reach the mutex-protected check
+     below. Atomic so that fast path can also observe the error without
+     taking m_last_committed_mutex. */
+  mutable std::atomic<bool> m_last_committed_error;
 
   enum class Desync_state {
     IDLE,
