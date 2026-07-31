@@ -2,6 +2,9 @@
 # Verify that the INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY is visible and contains output.
 #
 --source include/galera_cluster.inc
+--source include/have_debug.inc
+--source include/have_debug_sync.inc
+--source include/force_restart.inc
 
 --connection node_1
 SELECT PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_STATUS, PLUGIN_TYPE FROM information_schema.plugins WHERE PLUGIN_NAME = 'wsrep_bf_abort_history';
@@ -26,8 +29,33 @@ DELETE FROM t1 WHERE f1 = 4;
 BEGIN;
 UPDATE t1 SET F1 = 6, F2 = 60 WHERE f1 = 5;
 
+# Force the lock-conflict path deterministically instead of racing it:
+# hold the BF applier right after it records each victim in
+# WSREP_BF_ABORT_HISTORY, before it actually kills the holder. Fires
+# once per conflicting row (rows 2, 4, 5), so drive it 3 times. None of
+# node_1a/b/c has issued COMMIT yet, so there is nothing on their side
+# to race against.
+--connection node_1
+SET GLOBAL debug_dbug = "d,sync.before_wsrep_thd_abort";
+
 --connection node_2
 UPDATE t1 SET f2 = f2 * 100;
+
+--connection node_1
+--echo #
+--echo # We had 3 conflicting transactions in node_1, all of them should be bf aborted
+--echo #
+SET DEBUG_SYNC = "now WAIT_FOR sync.before_wsrep_thd_abort_reached";
+SET DEBUG_SYNC = "now SIGNAL signal.before_wsrep_thd_abort";
+SET DEBUG_SYNC = "now WAIT_FOR sync.before_wsrep_thd_abort_reached";
+SET DEBUG_SYNC = "now SIGNAL signal.before_wsrep_thd_abort";
+SET DEBUG_SYNC = "now WAIT_FOR sync.before_wsrep_thd_abort_reached";
+SET DEBUG_SYNC = "now SIGNAL signal.before_wsrep_thd_abort";
+SET GLOBAL debug_dbug = "";
+--let $wait_condition = SELECT COUNT(*) = 3 FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
+--let $wait_condition_on_error_output = SELECT * FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
+--source include/wait_condition_with_debug.inc
+SELECT COUNT(*) AS EXPECT_3 FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
 
 --connection node_1a
 --error ER_LOCK_DEADLOCK
@@ -41,14 +69,9 @@ COMMIT;
 --error ER_LOCK_DEADLOCK
 COMMIT;
 
---connection node_1
---echo #
---echo # We had 3 conflicting transactions in node_1, all of them should be bf aborted
---echo #
---let $wait_condition = SELECT COUNT(*) = 3 FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
---let $wait_condition_on_error_output = SELECT * FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
---source include/wait_condition_with_debug.inc
-SELECT COUNT(*) AS EXPECT_3 FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
+--disconnect node_1a
+--disconnect node_1b
+--disconnect node_1c
 
 --connection node_2
 --echo #

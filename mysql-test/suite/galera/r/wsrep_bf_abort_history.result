@@ -43,8 +43,24 @@ connect node_1c, 127.0.0.1, root, , test, $NODE_MYPORT_1;
 connection node_1c;
 BEGIN;
 UPDATE t1 SET F1 = 6, F2 = 60 WHERE f1 = 5;
+connection node_1;
+SET GLOBAL debug_dbug = "d,sync.before_wsrep_thd_abort";
 connection node_2;
 UPDATE t1 SET f2 = f2 * 100;
+connection node_1;
+#
+# We had 3 conflicting transactions in node_1, all of them should be bf aborted
+#
+SET DEBUG_SYNC = "now WAIT_FOR sync.before_wsrep_thd_abort_reached";
+SET DEBUG_SYNC = "now SIGNAL signal.before_wsrep_thd_abort";
+SET DEBUG_SYNC = "now WAIT_FOR sync.before_wsrep_thd_abort_reached";
+SET DEBUG_SYNC = "now SIGNAL signal.before_wsrep_thd_abort";
+SET DEBUG_SYNC = "now WAIT_FOR sync.before_wsrep_thd_abort_reached";
+SET DEBUG_SYNC = "now SIGNAL signal.before_wsrep_thd_abort";
+SET GLOBAL debug_dbug = "";
+SELECT COUNT(*) AS EXPECT_3 FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
+EXPECT_3
+3
 connection node_1a;
 COMMIT;
 ERROR 40001: Deadlock found when trying to get lock; try restarting transaction
@@ -54,13 +70,9 @@ ERROR 40001: Deadlock found when trying to get lock; try restarting transaction
 connection node_1c;
 COMMIT;
 ERROR 40001: Deadlock found when trying to get lock; try restarting transaction
-connection node_1;
-#
-# We had 3 conflicting transactions in node_1, all of them should be bf aborted
-#
-SELECT COUNT(*) AS EXPECT_3 FROM INFORMATION_SCHEMA.WSREP_BF_ABORT_HISTORY;
-EXPECT_3
-3
+disconnect node_1a;
+disconnect node_1b;
+disconnect node_1c;
 connection node_2;
 #
 # No conflicts on node_2. thus history should be empty

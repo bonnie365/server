@@ -5,3 +5,4 @@ wsrep-gtid-mode=ON
 log-bin
 log-slave-updates
 plugin-load-add=wsrep_info
+loose-wsrep-bf-abort-history=1

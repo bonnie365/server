@@ -3996,7 +3996,7 @@ void MDL_ticket::wsrep_bf_abort_history(const THD* request_thd,
 
   THD *granted_thd= m_ctx->get_thd();
   DBUG_ASSERT(wsrep_bf_abort_store_func);
-  wsrep_bf_abort_t bf_info;
+  wsrep_bf_abort_t bf_info{};
   bf_info.victim_trx_id= (uint32_t)(-1);
   bf_info.victim_thread_id= thd_get_thread_id(granted_thd);
   bf_info.victim_query_id= thd_query_id(granted_thd);

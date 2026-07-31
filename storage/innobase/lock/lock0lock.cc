@@ -1163,7 +1163,7 @@ static void wsrep_bf_abort_history_create(const trx_t* trx,
 {
   if (!wsrep_bf_abort_history_enabled) return;
 
-  wsrep_bf_abort_t bf_info;
+  wsrep_bf_abort_t bf_info{};
   bf_info.victim_trx_id= (uint32_t)conflict_lock->trx->id;
   bf_info.victim_thread_id= (uint32_t)thd_get_thread_id(conflict_lock->trx->mysql_thd);
   bf_info.victim_query_id= (uint32_t)thd_query_id(conflict_lock->trx->mysql_thd);
