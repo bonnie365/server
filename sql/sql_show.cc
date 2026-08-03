@@ -123,7 +123,8 @@ enum enum_i_s_events_fields
 static const LEX_CSTRING trg_action_time_type_names[]=
 {
   { STRING_WITH_LEN("BEFORE") },
-  { STRING_WITH_LEN("AFTER") }
+  { STRING_WITH_LEN("AFTER") },
+  { STRING_WITH_LEN("CONFLICT") }
 };
 
 const LEX_CSTRING trg_event_type_names[]=
@@ -135,7 +136,20 @@ const LEX_CSTRING trg_event_type_names[]=
   { STRING_WITH_LEN("DELETE") }, // 0x04
   { STRING_WITH_LEN("INSERT,DELETE") }, // 0x05
   { STRING_WITH_LEN("UPDATE,DELETE") }, // 0x06
-  { STRING_WITH_LEN("INSERT,UPDATE,DELETE") } // 0x07
+  { STRING_WITH_LEN("INSERT,UPDATE,DELETE") }, // 0x07
+  { STRING_WITH_LEN("CDR_INSERT_INSERT") }, // 0x08
+  {},{},{},{},{},{},{},
+  { STRING_WITH_LEN("CDR_UPDATE_UPDATE") }, // 0x10
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  { STRING_WITH_LEN("CDR_DELETE_UPDATE") }, // 0x20
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  { STRING_WITH_LEN("CDR_UPDATE_DELETE") }, // 0x40
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},
+  { STRING_WITH_LEN("CDR_DELETE_DELETE") } // 0x80
 };
 
 static const LEX_CSTRING sp_data_access_name[]=
@@ -10541,7 +10555,7 @@ ST_FIELD_INFO triggers_fields_info[]=
   Column("ACTION_CONDITION", Longtext(65535), NULLABLE,             OPEN_FRM_ONLY),
   Column("ACTION_STATEMENT", Longtext(65535), NULLABLE, "Statement",OPEN_FRM_ONLY),
   Column("ACTION_ORIENTATION",    Varchar(9), NOT_NULL,             OPEN_FRM_ONLY),
-  Column("ACTION_TIMING",         Varchar(6), NOT_NULL, "Timing",   OPEN_FRM_ONLY),
+  Column("ACTION_TIMING",         Varchar(8), NOT_NULL, "Timing",   OPEN_FRM_ONLY),
   Column("ACTION_REFERENCE_OLD_TABLE",Name(), NULLABLE,             OPEN_FRM_ONLY),
   Column("ACTION_REFERENCE_NEW_TABLE",Name(), NULLABLE,             OPEN_FRM_ONLY),
   Column("ACTION_REFERENCE_OLD_ROW",Varchar(3),NOT_NULL,            OPEN_FRM_ONLY),

@@ -11,7 +11,7 @@ source include/stop_slave.inc;
 SET @sav_slave_run_triggers_for_rbr     = @@global.slave_run_triggers_for_rbr;
 SET @sav_slave_parallel_threads         = @@global.slave_parallel_threads;
 SET @sav_slave_parallel_mode            = @@global.slave_parallel_mode;
-SET @@global.slave_run_triggers_for_rbr = YES;
+SET @@global.slave_run_triggers_for_rbr = ENFORCE;
 SET @@global.slave_parallel_threads     = 4;
 SET @@global.slave_parallel_mode        = optimistic;
 source include/start_slave.inc;
@@ -29,7 +29,6 @@ CREATE TABLE test.t1 (
 
 # case A. The INSERT CDR failure close to in verbatim
 #
-
 # MENT-2812 INSERT-INSERT CDR trigger must fire (1) and must result
 #  in (2) the NEW record from master replacing the OLD existing on slave
 #  for other than PK 10,11 records.
@@ -44,8 +43,13 @@ BEGIN
 END|
 delimiter ;|
 
+--replace_column 6 #
+SHOW TRIGGERS;
+
+--sync_slave_with_master
+# --connection slave
+
 #  Terminal 1 (DC1): insert rows on slave directly
---connection slave
 INSERT INTO t1 (a, b, c) VALUES (101, 1001, 'dc1-A');
 INSERT INTO t1 (a, b, c) VALUES (102, 1002, 'dc1-B');
 INSERT INTO t1 (a, b, c) VALUES (103, 1003, 'dc1-C');
@@ -180,6 +184,9 @@ if (`select $value_1 > $value_0`)
 let $diff_tables= master:t2, slave:t2;
 source include/diff_tables.inc;
 
+--echo # Prove MENT-2811
+--replace_column 6 #
+SHOW TRIGGERS;
 
 # --- cleanup ---
 --connection master

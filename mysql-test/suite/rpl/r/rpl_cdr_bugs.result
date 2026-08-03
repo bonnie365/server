@@ -5,7 +5,7 @@ include/stop_slave.inc
 SET @sav_slave_run_triggers_for_rbr     = @@global.slave_run_triggers_for_rbr;
 SET @sav_slave_parallel_threads         = @@global.slave_parallel_threads;
 SET @sav_slave_parallel_mode            = @@global.slave_parallel_mode;
-SET @@global.slave_run_triggers_for_rbr = YES;
+SET @@global.slave_run_triggers_for_rbr = ENFORCE;
 SET @@global.slave_parallel_threads     = 4;
 SET @@global.slave_parallel_mode        = optimistic;
 include/start_slave.inc
@@ -17,8 +17,6 @@ c text,
 PRIMARY KEY (a),
 UNIQUE KEY b (b)
 ) ENGINE=InnoDB;
-connection slave;
-connection slave;
 CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW
 BEGIN
 IF NEW.a = 10 THEN
@@ -27,6 +25,15 @@ ELSEIF NEW.a = 11 THEN
 SIGNAL SQLSTATE '02TRG';
 END IF;
 END|
+SHOW TRIGGERS;
+Trigger	Event	Table	Statement	Timing	Created	sql_mode	Definer	character_set_client	collation_connection	Database Collation
+cdr_ii	CDR_INSERT_INSERT	t1	BEGIN
+IF NEW.a = 10 THEN
+SET NEW.c = 'ins_ins: updated to NEW';
+ELSEIF NEW.a = 11 THEN
+SIGNAL SQLSTATE '02TRG';
+END IF;
+END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
 connection slave;
 INSERT INTO t1 (a, b, c) VALUES (101, 1001, 'dc1-A');
 INSERT INTO t1 (a, b, c) VALUES (102, 1002, 'dc1-B');
@@ -116,6 +123,23 @@ connection slave;
 # Prove 1 of MENT-2812: Executed_triggers status must advance
 # Prove 2 data consistency
 include/diff_tables.inc [master:t2, slave:t2]
+# Prove MENT-2811
+SHOW TRIGGERS;
+Trigger	Event	Table	Statement	Timing	Created	sql_mode	Definer	character_set_client	collation_connection	Database Collation
+cdr_ii	CDR_INSERT_INSERT	t1	BEGIN
+IF NEW.a = 10 THEN
+SET NEW.c = 'ins_ins: updated to NEW';
+ELSEIF NEW.a = 11 THEN
+SIGNAL SQLSTATE '02TRG';
+END IF;
+END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t1_uu	CDR_UPDATE_UPDATE	t1	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t1_ud	CDR_UPDATE_DELETE	t1	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t2_ii	CDR_INSERT_INSERT	t2	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t2_uu	CDR_UPDATE_UPDATE	t2	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t2_du	CDR_DELETE_UPDATE	t2	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t2_ud	CDR_UPDATE_DELETE	t2	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
+cdr_t2_dd	CDR_DELETE_DELETE	t2	BEGIN END	CONFLICT	#	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	root@localhost	latin1	latin1_swedish_ci	utf8mb4_uca1400_ai_ci
 connection master;
 DROP TABLE t2,t1;
 connection slave;
