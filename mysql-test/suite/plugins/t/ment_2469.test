@@ -104,6 +104,22 @@ let $MYSQLD_DATADIR= `SELECT @@datadir`;
 --replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/
 
 cat_file $MYSQLD_DATADIR/server_audit.log;
+remove_file $MYSQLD_DATADIR/server_audit.log;
+
+--echo #
+--echo # MENT-2786: Changing server_audit_log_format produces
+--echo # a mixed-formataudit log without rotation or warning
+--echo #
+
+let $MYSQLD_DATADIR= `SELECT @@datadir`;
+
+set global server_audit_file_path='server_audit.log';
+set global server_audit_log_format=CSV;
+select 111 as csv_marker;
+set global server_audit_log_format=JSON;
+select 222 as json_marker;
+
+remove_file $MYSQLD_DATADIR/server_audit.log;
 
 uninstall plugin server_audit;
 

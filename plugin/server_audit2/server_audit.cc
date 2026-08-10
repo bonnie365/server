@@ -195,6 +195,7 @@ static struct user_def *user_list= 0;
 #define localtime_r(a, b) localtime_s(b, a)
 #endif /*WIN32*/
 
+#define CLIENT_ERROR my_printf_error
 
 static char *file_path, *syslog_info;
 static char path_buffer[FN_REFLEN];
@@ -293,6 +294,7 @@ static void sync_log(MYSQL_THD thd, struct st_mysql_sys_var *var,
                      void *var_ptr, const void *save);
 static void do_reload_filters(MYSQL_THD thd, struct st_mysql_sys_var *var,
                               void *var_ptr, const void *save);
+static int log_config(MYSQL_THD thd, const char *var_name, const char *value);
 
 /* bits in the event filter. */
 
@@ -303,6 +305,45 @@ static void do_reload_filters(MYSQL_THD thd, struct st_mysql_sys_var *var,
 #define OUTPUT_SYSLOG 0xFFFF
 #define OUTPUT_FILE 0
 #endif /*DO_SYSLOG*/
+
+#include "../../storage/innobase/include/srw_lock.h"
+
+static srw_lock_low lock_operations;
+
+static const char *log_format_names[]=
+{
+  "CSV",
+  "JSON",
+  0
+};
+
+static void update_log_format(MYSQL_THD thd,
+                              struct st_mysql_sys_var *var
+                              __attribute__((unused)),
+                              void *var_ptr, const void *save)
+{
+  ulong new_val = *(ulong *) save;
+  ulong old_val = *(ulong *) var_ptr;
+
+  lock_operations.wr_lock();
+  /* Call log_config outside of the lock_operations write-lock scope */
+  if (thd && new_val != old_val && logging && output_type == OUTPUT_FILE)
+  {
+    log_config(thd, "log_format", log_format_names[new_val]);
+  }
+  lock_operations.wr_unlock();
+
+  /* Alert and update variable under lock protection */
+  if (thd && new_val != old_val && logging && output_type == OUTPUT_FILE)
+  {
+    CLIENT_ERROR(1, "Changing server_audit_log_format while file "
+                    "logging is active may result in mixed log "
+                    "formats in the same file.",
+                 MYF(ME_WARNING));
+  }
+  *(ulong *) var_ptr = new_val;
+}
+
 
 #define OUTPUT_NO 0xFFFF
 static const char *output_type_names[]= {
@@ -422,18 +463,12 @@ static MYSQL_SYSVAR_ENUM(syslog_priority, syslog_priority, PLUGIN_VAR_RQCMDARG,
        " The default is LOG_INFO", 0, update_syslog_priority, 6/*LOG_INFO*/,
        &syslog_priority_typelib);
 
-static const char *log_format_names[]=
-{
-  "CSV",
-  "JSON",
-  0
-};
 static TYPELIB log_format_typelib= CREATE_TYPELIB_FOR(log_format_names);
 
 static MYSQL_SYSVAR_ENUM(log_format, log_format,
        PLUGIN_VAR_RQCMDARG,
-     "Audit log format with possible values CSV or JSON",
-       NULL, NULL,
+       "Audit log format with possible values CSV or JSON",
+       NULL, update_log_format,
        LOG_FORMAT_CSV,
        &log_format_typelib);
 
@@ -483,13 +518,6 @@ static struct st_mysql_show_var audit_status[]=
   {"server_audit_session_filter", (char*) &show_filter, SHOW_SIMPLE_FUNC},
   {0,0,SHOW_UNDEF}
 };
-
-#include "../../storage/innobase/include/srw_lock.h"
-
-static srw_lock_low lock_operations;
-
-#define CLIENT_ERROR my_printf_error
-
 
 enum sa_keywords
 {
@@ -1240,9 +1268,7 @@ err_mysql:
 err:
   return result;
 }
- 
 
-static int log_config(MYSQL_THD thd, const char *var_name, const char *value);
 static int log_uint_config(MYSQL_THD thd,
                            const char *var_name, unsigned long long value);
 static void log_start_file(MYSQL_THD thd)
