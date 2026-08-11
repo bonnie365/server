@@ -2341,10 +2341,12 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
     csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
                          ",\"database\":\"%.*s\","
                          "\"info\":\"%s\","
-                         "\"status\":%d}",
+                         "\"status\":%d,"
+                         "\"tls_version\":\"%.*s\"}",
                          (int) cn->db.length, cn->db.str,
                          qwe_string ? qwe_string : "",
-                         event->status);
+                         event->status,
+                         (int) obj_len, tls_obj);
   }
   else
   {
@@ -2382,13 +2384,13 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
     if (csize > 0 && message[csize - 1] == '}')
       csize--;
 
-    csize += my_snprintf(message + csize,
-                         sizeof(message) - 1 - csize,
+    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
                          ",\"database\":\"%.*s\","
-                         "\"status\":%d}",
-                         (int) event->database.length,
-                         event->database.str,
-                         event->status);
+                         "\"status\":%d,"
+                         "\"tls_version\":\"%.*s\"}",
+                         (int) event->database.length, event->database.str,
+                         event->status,
+                         (int) obj_len, tls_obj);
   }
   else
   {
@@ -2398,7 +2400,6 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
   }
   return writeln_and_lock(message, csize);
 }
-
 
 static size_t escape_string(const char *str, unsigned int len,
                           char *result, size_t result_len)

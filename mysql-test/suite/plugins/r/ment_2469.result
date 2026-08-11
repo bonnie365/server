@@ -169,10 +169,10 @@ drop table t3;
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"prepare stmt from @q","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 5","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"deallocate prepare stmt","error":0}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":0}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":0}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","info":"","status":1045}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":0,"tls_version":"TLS_VERSION"}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":0,"tls_version":"TLS_VERSION"}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","info":"","status":1045,"tls_version":"TLS_VERSION"}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"TLS_VERSION"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_filters"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_filters VALUES\n(\'f1\',\'{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}\')","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_users"}

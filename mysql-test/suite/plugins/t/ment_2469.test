@@ -101,8 +101,7 @@ drop table t3;
 
 let $MYSQLD_DATADIR= `SELECT @@datadir`;
 --echo # VALIDATE JSON OUTPUT
---replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/
-
+--replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/ /"tls_version":"[^"]*"/"tls_version":"TLS_VERSION"/
 cat_file $MYSQLD_DATADIR/server_audit.log;
 remove_file $MYSQLD_DATADIR/server_audit.log;
 
