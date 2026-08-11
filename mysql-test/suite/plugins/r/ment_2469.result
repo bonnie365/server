@@ -203,8 +203,22 @@ Warning	1	Changing server_audit_log_format while file logging is active may resu
 select 222 as json_marker;
 json_marker
 222
+#
+# MENT-2782: Invalid JSON logged to syslog when
+# server_audit_output_type is set to syslog
+#
+set global server_audit_syslog_ident='server_audit2_syslog_json.log';
+set global server_audit_output_type=syslog;
+set global server_audit_log_format=JSON;
+set global server_audit_logging=ON;
+select 12345 as test_syslog;
+test_syslog
+12345
+DATE_TIME HOST server_audit2_syslog_json.log:  {"serverhost":"HOST","username":"USER","host":"HOST","port":"PORT","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 12345 as test_syslog","error":0}
+set global server_audit_logging=OFF;
+set global server_audit_output_type=file;
+truncate mysql.server_audit_filters;
+truncate mysql.server_audit_users;
 uninstall plugin server_audit;
 Warnings:
 Warning	1620	Plugin is busy and will be uninstalled on shutdown
-truncate mysql.server_audit_filters;
-truncate mysql.server_audit_users;

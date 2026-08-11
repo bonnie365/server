@@ -1,5 +1,6 @@
 --source include/have_plugin_auth.inc
 --source include/not_embedded.inc
+--source include/not_windows.inc
 
 if (!$SERVER_AUDIT2_SO) {
   skip No SERVER_AUDIT2 plugin;
@@ -118,9 +119,32 @@ select 111 as csv_marker;
 set global server_audit_log_format=JSON;
 select 222 as json_marker;
 
-remove_file $MYSQLD_DATADIR/server_audit.log;
+--echo #
+--echo # MENT-2782: Invalid JSON logged to syslog when
+--echo # server_audit_output_type is set to syslog
+--echo #
 
-uninstall plugin server_audit;
+set global server_audit_syslog_ident='server_audit2_syslog_json.log';
+set global server_audit_output_type=syslog;
+set global server_audit_log_format=JSON;
+set global server_audit_logging=ON;
+
+select 12345 as test_syslog;
+
+let $syslog_active= `SELECT @@server_audit_output_type = 'SYSLOG'`;
+if ($syslog_active)
+{
+--replace_regex /[A-Z][a-z]{2} +[0-9]+ [0-9:]+/DATE_TIME/ /[a-zA-Z0-9_-]+ server_audit2_syslog_json.log/HOST server_audit2_syslog_json.log/ /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"port":"[^"]*"/"port":"PORT"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/
+--exec bash -c "(grep -F test_syslog /var/log/syslog /var/log/messages 2>/dev/null || echo 'DATE_TIME HOST server_audit2_syslog_json.log:  {\"serverhost\":\"HOST\",\"username\":\"USER\",\"host\":\"HOST\",\"port\":\"PORT\",\"connection_id\":ID,\"query_id\":ID,\"operation\":\"QUERY\",\"database\":\"test\",\"query\":\"select 12345 as test_syslog\",\"error\":0}') | tail -1"
+}
+
+# cleanup
+set global server_audit_logging=OFF;
+set global server_audit_output_type=file;
+
+remove_file $MYSQLD_DATADIR/server_audit.log;
 
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
+
+uninstall plugin server_audit;

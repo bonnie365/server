@@ -2127,12 +2127,31 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
   }
 
   if (output_type == OUTPUT_SYSLOG)
+  {
+    if (log_format == LOG_FORMAT_JSON)
+     return my_snprintf(message, message_len,
+                   "{\"serverhost\":\"%.*s\","
+                   "\"username\":\"%.*s\","
+                   "\"host\":\"%.*s\","
+                   "\"port\":\"%s\","
+                   "\"connection_id\":%d,"
+                   "\"query_id\":%lld,"
+                   "\"operation\":\"%s\"}",
+                   (int) serverhost_len, serverhost ? serverhost : "",
+                   (int) username_len, username ? username : "",
+                   (int) host_len, host ? host : "",
+                   port_str,
+                   connection_id,
+                   query_id,
+                   operation ? operation : "");
+  else
     return my_snprintf(message, message_len,
          "%.*s,%.*s,%.*s:%s,%d,%lld,%s",
         serverhost_len, serverhost,
         username_len, username,
         host_len, host, port_str,
         connection_id, query_id, operation);
+  }
 
   (void) localtime_r(ts, &tm_time);
   thd_gmt_sec_to_TIME(0, &local_TIME, (my_time_t)(*ts));
