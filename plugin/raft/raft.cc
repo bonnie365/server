@@ -236,21 +236,21 @@ static void update_raft_heartbeat_timeout(MYSQL_THD, struct st_mysql_sys_var *,
 static void update_raft_follower_timeout(MYSQL_THD, struct st_mysql_sys_var *,
                                          void *var_ptr, const void *save)
 {
-  update_var_t<uint>("raft_follower_timeout", var_ptr,
+  update_var_t<uint>("raft_election_timeout", var_ptr,
                      "raft_follower_timeout", save);
 }
 
 static void update_raft_candidate_timeout(MYSQL_THD, struct st_mysql_sys_var *,
                                           void *var_ptr, const void *save)
 {
-  update_var_t<uint>("raft_candidate_timeout", var_ptr,
+  update_var_t<uint>("raft_vote_timeout", var_ptr,
                      "raft_candidate_timeout", save);
 }
 
 static void update_raft_max_candidate_timeout(MYSQL_THD, struct st_mysql_sys_var *,
                                               void *var_ptr, const void *save)
 {
-  update_var_t<uint>("raft_max_candidate_timeout", var_ptr,
+  update_var_t<uint>("raft_max_vote_timeout", var_ptr,
                      "raft_max_candidate_timeout", save);
 }
 
@@ -275,18 +275,19 @@ MYSQL_SYSVAR_UINT(
     NULL, update_raft_heartbeat_timeout, 1000, 100, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
-    follower_timeout, raft_follower_timeout, 0,
+    election_timeout, raft_follower_timeout, 0,
     "Time follower waits without leader messages before starting election (milliseconds)",
     NULL, update_raft_follower_timeout, 5000, 500, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
-    candidate_timeout, raft_candidate_timeout, 0,
-    "Initial timeout for candidate waiting for votes during election (milliseconds)",
+    vote_timeout, raft_candidate_timeout, 0,
+    "Time candidate waits for a majority of granted votes during election "
+    "(milliseconds). Uses exponential backoff up to raft_max_vote_timeout",
     NULL, update_raft_candidate_timeout, 200, 100, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
-    max_candidate_timeout, raft_max_candidate_timeout, 0,
-    "Maximum candidate timeout after exponential backoff (milliseconds)",
+    max_vote_timeout, raft_max_candidate_timeout, 0,
+    "Upper bound for raft_vote_timeout after exponential backoff (milliseconds)",
     NULL, update_raft_max_candidate_timeout, 1500, 100, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
@@ -452,9 +453,9 @@ static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(event_store_max_size),
     MYSQL_SYSVAR(applied_event_memory_limit),
     MYSQL_SYSVAR(heartbeat_timeout),
-    MYSQL_SYSVAR(follower_timeout),
-    MYSQL_SYSVAR(candidate_timeout),
-    MYSQL_SYSVAR(max_candidate_timeout),
+    MYSQL_SYSVAR(election_timeout),
+    MYSQL_SYSVAR(vote_timeout),
+    MYSQL_SYSVAR(max_vote_timeout),
     MYSQL_SYSVAR(eviction_timeout),
     MYSQL_SYSVAR(liveness_timeout),
     MYSQL_SYSVAR(max_reconnect_attempts),

@@ -196,7 +196,7 @@ network traffic.
 - **Default:** `1000`
 - **Range:** `100` to `4294967295`
 
-### `raft_follower_timeout`
+### `raft_election_timeout`
 
 Time follower waits without leader messages before starting
 election (milliseconds). Should be significantly larger than
@@ -205,19 +205,20 @@ raft_heartbeat_timeout to avoid unnecessary elections.
 - **Default:** `5000`
 - **Range:** `500` to `4294967295`
 
-### `raft_candidate_timeout`
+### `raft_vote_timeout`
 
-Initial timeout for candidate waiting for votes during election
-(milliseconds). Uses exponential backoff up to
-raft_max_candidate_timeout.
+Time candidate waits for a majority of granted votes during
+election (milliseconds). Uses exponential backoff up to
+raft_max_vote_timeout.
 
 - **Default:** `200`
 - **Range:** `100` to `4294967295`
 
-### `raft_max_candidate_timeout`
+### `raft_max_vote_timeout`
 
-Maximum candidate timeout after exponential backoff (milliseconds).
-Limits how long a candidate will wait between election attempts.
+Upper bound for raft_vote_timeout after exponential backoff
+(milliseconds). Limits how long a candidate will wait between
+election attempts.
 
 - **Default:** `1500`
 - **Range:** `100` to `4294967295`

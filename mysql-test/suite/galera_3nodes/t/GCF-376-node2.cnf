@@ -4,7 +4,7 @@
 
 [mysqld]
 wsrep-ignore-apply-errors=0
-loose-raft_follower_timeout=3000
+loose-raft_election_timeout=3000
 
 [mysqld.2]
-loose-raft_follower_timeout=2000 # this will trigger node2 to start election first
+loose-raft_election_timeout=2000 # this will trigger node2 to start election first
