@@ -7924,17 +7924,20 @@ Write_rows_log_event::write_row(rpl_group_info *rgi,
     error= m_write_record->write_record();
     if (error)
     {
-      DBUG_ASSERT(m_write_record->last_errno() > 0);
+      DBUG_ASSERT(thd->is_error());
 
-      int error_handler= m_write_record->last_errno();
       trg_event_type trg_type;
-      bool is_cdr= is_cdr_conflict(error_handler, rgi, &trg_type);
-      if (invoke_triggers && is_cdr)
+      int handler_error= m_write_record->last_errno();
+      bool is_cdr= invoke_triggers && table->triggers->has_cdr_triggers() &&
+		   is_cdr_conflict(handler_error, rgi, &trg_type);
+      if (is_cdr)
       {
 	bool trg_error_row= false;
-	if (m_write_record->prepare_handle_duplicate(error_handler))
-	  goto err; // OLD record retrieval failure has been reported
-
+	if (m_write_record->prepare_handle_duplicate(handler_error))
+	{
+	  handler_error= m_write_record->last_errno();
+	  goto err;
+	}
 	memcpy(table->record[3], table->record[1], table->s->reclength); // DUMMY ORG
 	thd->get_stmt_da()->reset_diagnostics_area();
 	table->pos_in_table_list->trg_event_map|= trg2bit(trg_type);
@@ -7949,15 +7952,18 @@ Write_rows_log_event::write_row(rpl_group_info *rgi,
 	    error= 0;
 	  else if (!trg_error_row)
 	  {
-	    if ((error= table->file->ha_update_row(table->record[1],
-						   table->record[0])))
-	      table->file->print_error(error, MYF(0)); // TODO: report trigger error, see Sql_cmd_get_diagnostics::execute aa template
+	    if ((handler_error= table->file->ha_update_row(table->record[1],
+							   table->record[0])))
+	      table->file->print_error(handler_error, MYF(0));
+	    else
+	      error= 0;
 	  }
 	}
       }
       err:
+      /* handler_error may be unset e.g through after-trigger failure */
       if (error)
-	DBUG_RETURN(m_write_record->last_errno());
+	DBUG_RETURN(handler_error ? handler_error : HA_ERR_GENERIC);
     }
   }
 

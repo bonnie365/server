@@ -2456,6 +2456,7 @@ int Write_record::write_record()
   ha_rows inserted= 0, updated= 0;
   prev_insert_id= table->file->next_insert_id;
   info->records++;
+  info->last_errno= 0;
   ignored_error= false;
   int res= 0;
   switch(info->handle_duplicates)
