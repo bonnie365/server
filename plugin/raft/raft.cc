@@ -55,8 +55,8 @@ uint raft_heartbeat_timeout= 1000;
 uint raft_follower_timeout= 5000;
 uint raft_candidate_timeout= 200;
 uint raft_max_candidate_timeout= 1500;
-uint raft_session_timeout= 15;
-uint raft_non_primary_timeout= 20;
+uint raft_eviction_timeout= 15;
+uint raft_liveness_timeout= 20;
 uint raft_max_reconnect_attempts= 5;
 int raft_leadership_priority= 0;
 ulonglong raft_event_store_file_size= 128ULL * 1024 * 1024;
@@ -290,7 +290,7 @@ MYSQL_SYSVAR_UINT(
     NULL, update_raft_max_candidate_timeout, 1500, 100, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
-    session_timeout, raft_session_timeout, PLUGIN_VAR_READONLY,
+    eviction_timeout, raft_eviction_timeout, PLUGIN_VAR_READONLY,
     "Timeout after which replication service session is considered "
     "expired if there is no activity. If the node cannot communicate "
     "with the leader within this time period, it will be evicted from "
@@ -298,10 +298,10 @@ MYSQL_SYSVAR_UINT(
     NULL, NULL, 15, 1, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
-    non_primary_timeout,  raft_non_primary_timeout, PLUGIN_VAR_READONLY,
-    "Timeout after which the node is considered to be in non-primary state. "
-    "If no replication events appear in the log within this time period, "
-    "the node will be considered to be in non-primary state",
+    liveness_timeout, raft_liveness_timeout, PLUGIN_VAR_READONLY,
+    "Timeout after which the node is considered unresponsive. If no "
+    "replication events appear in the log within this period, the "
+    "node moves to non-primary state",
     NULL, NULL, 20, 1, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
@@ -455,8 +455,8 @@ static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(follower_timeout),
     MYSQL_SYSVAR(candidate_timeout),
     MYSQL_SYSVAR(max_candidate_timeout),
-    MYSQL_SYSVAR(session_timeout),
-    MYSQL_SYSVAR(non_primary_timeout),
+    MYSQL_SYSVAR(eviction_timeout),
+    MYSQL_SYSVAR(liveness_timeout),
     MYSQL_SYSVAR(max_reconnect_attempts),
     MYSQL_SYSVAR(leadership_priority),
     /* Note: If more SSL parametes are added, don't forget to update

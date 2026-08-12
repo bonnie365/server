@@ -222,7 +222,7 @@ Limits how long a candidate will wait between election attempts.
 - **Default:** `1500`
 - **Range:** `100` to `4294967295`
 
-### `raft_session_timeout`
+### `raft_eviction_timeout`
 
 Timeout after which session to replication system is considered
 expired if there is no activity. If the node cannot communicate
@@ -232,12 +232,11 @@ the cluster (seconds).
 - **Default:** `15`
 - **Range:** `1` to `4294967295`
 
-### `raft_non_primary_timeout`
+### `raft_liveness_timeout`
 
-Timeout after which the node is considered to be in non-primary
-state. If no replication events appear in the log within this time
-period, the node will be considered to be in non-primary state
-(seconds).
+Timeout after which the node is considered unresponsive. If no
+replication events appear in the log within this period, the
+node moves to non-primary state (seconds).
 
 - **Default:** `20`
 - **Range:** `1` to `4294967295`

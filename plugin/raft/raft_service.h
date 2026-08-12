@@ -60,8 +60,8 @@ extern uint raft_heartbeat_timeout;
 extern uint raft_follower_timeout;
 extern uint raft_candidate_timeout;
 extern uint raft_max_candidate_timeout;
-extern uint raft_session_timeout;
-extern uint raft_non_primary_timeout;
+extern uint raft_eviction_timeout;
+extern uint raft_liveness_timeout;
 extern uint raft_max_reconnect_attempts;
 extern int raft_leadership_priority;
 /* TLS/SSL configuration, defined in raft_tls_stream.cc */
