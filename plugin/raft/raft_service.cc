@@ -1107,10 +1107,10 @@ void Raft_replication_service::bootstrap(const std::string &cluster_name,
 
   change_state(&m_states.m_connecting);
   m_liveness_timer->expires_from_now(
-      std::chrono::seconds(raft_liveness_timeout), [this]() {
+      std::chrono::milliseconds(raft_liveness_timeout), [this]() {
         raft::log_info() << "raft_liveness_timeout ("
                          << raft_liveness_timeout
-                         << "s) in bootstrap, reconnecting...";
+                         << "ms) in bootstrap, reconnecting...";
         deliver_non_primary(m_last_applied_index, 0);
         reconnect(m_last_applied_index);
       });
@@ -1193,7 +1193,7 @@ void Raft_replication_service::connect(const std::string &cluster_name,
   m_last_applied_index= start_position;
 
   m_liveness_timer->expires_from_now(
-      std::chrono::seconds(raft_liveness_timeout), [&]() {
+      std::chrono::milliseconds(raft_liveness_timeout), [&]() {
         std::lock_guard<std::mutex> lock(m_last_committed_mutex);
         if (m_inconsistent) {
           RAFT_LOG_DEBUG_F("replication_service")
@@ -1267,7 +1267,7 @@ void Raft_replication_service::reconnect(craft::Index index,
   change_state(&m_states.m_connecting);
 
   m_liveness_timer->expires_from_now(
-      std::chrono::seconds(raft_liveness_timeout),
+      std::chrono::milliseconds(raft_liveness_timeout),
       [this, index, reconnect_attempts]() {
         reconnect(index, reconnect_attempts + 1);
       });
@@ -1520,7 +1520,7 @@ void Raft_replication_service::connect_log_observer(craft::Index start_position)
                  configuration change will stop the timer, and resetting the
                  timer after that is not allowed. */
               m_liveness_timer->reset(
-                  std::chrono::seconds(raft_liveness_timeout));
+                  std::chrono::milliseconds(raft_liveness_timeout));
               apply_event(event);
             });
       });
@@ -1530,7 +1530,7 @@ void Raft_replication_service::recover_and_register_client()
 {
   m_client->recover();
   craft::Client::SessionParams session_params{
-      std::chrono::seconds(raft_eviction_timeout),  // session_timeout
+      std::chrono::milliseconds(raft_eviction_timeout),  // session_timeout
       make_app_meta(m_node_name, m_incoming_address,
                     m_sst_listen_address.to_string()),  // app_meta
       craft::ClientInfo::Capabilities::result_reconstruction,  // capabilities
@@ -1596,9 +1596,9 @@ craft::Index Raft_replication_service::report_committed_index()
 void Raft_replication_service::start_liveness_timer_for_connected()
 {
   m_liveness_timer->expires_from_now(
-      std::chrono::seconds(raft_liveness_timeout), [this]() {
+      std::chrono::milliseconds(raft_liveness_timeout), [this]() {
         raft::log_info() << "Liveness timer expired in "
-                         << raft_liveness_timeout << "s, reconnecting...";
+                         << raft_liveness_timeout << "ms, reconnecting...";
         deliver_non_primary(m_last_applied_index, 0);
         reconnect(m_last_applied_index);
       });

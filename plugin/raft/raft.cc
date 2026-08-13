@@ -55,8 +55,8 @@ uint raft_heartbeat_timeout= 1000;
 uint raft_follower_timeout= 5000;
 uint raft_candidate_timeout= 200;
 uint raft_max_candidate_timeout= 1500;
-uint raft_eviction_timeout= 15;
-uint raft_liveness_timeout= 20;
+uint raft_eviction_timeout= 15000;
+uint raft_liveness_timeout= 20000;
 uint raft_max_reconnect_attempts= 5;
 int raft_leadership_priority= 0;
 ulonglong raft_event_store_file_size= 128ULL * 1024 * 1024;
@@ -295,15 +295,15 @@ MYSQL_SYSVAR_UINT(
     "Timeout after which replication service session is considered "
     "expired if there is no activity. If the node cannot communicate "
     "with the leader within this time period, it will be evicted from "
-    "the cluster by the leader",
-    NULL, NULL, 15, 1, UINT_MAX, 0);
+    "the cluster by the leader (milliseconds)",
+    NULL, NULL, 15000, 1000, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
     liveness_timeout, raft_liveness_timeout, PLUGIN_VAR_READONLY,
     "Timeout after which the node is considered unresponsive. If no "
     "replication events appear in the log within this period, the "
-    "node moves to non-primary state",
-    NULL, NULL, 20, 1, UINT_MAX, 0);
+    "node moves to non-primary state (milliseconds)",
+    NULL, NULL, 20000, 1000, UINT_MAX, 0);
 
 MYSQL_SYSVAR_UINT(
     max_reconnect_attempts, raft_max_reconnect_attempts, PLUGIN_VAR_READONLY,

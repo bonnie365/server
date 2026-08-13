@@ -41,6 +41,8 @@ Raft Plugin configuration is done via System Variables listed below.
 
 ## Plugin Variables
 
+All timeout variables use milliseconds as the unit.
+
 ### `raft_node_id`
 
 Unique node identifier. The identifier can be either a human-readable
@@ -189,9 +191,9 @@ Controls the durability level of Raft log writes.
 
 ### `raft_heartbeat_timeout`
 
-Interval at which leader sends heartbeat messages (milliseconds).
-Shorter intervals provide faster failure detection but increase
-network traffic.
+Interval at which leader sends heartbeat messages. Shorter
+intervals provide faster failure detection but increase network
+traffic.
 
 - **Default:** `1000`
 - **Range:** `100` to `4294967295`
@@ -199,8 +201,8 @@ network traffic.
 ### `raft_election_timeout`
 
 Time follower waits without leader messages before starting
-election (milliseconds). Should be significantly larger than
-raft_heartbeat_timeout to avoid unnecessary elections.
+election. Should be significantly larger than raft_heartbeat_timeout
+to avoid unnecessary elections.
 
 - **Default:** `5000`
 - **Range:** `500` to `4294967295`
@@ -208,17 +210,15 @@ raft_heartbeat_timeout to avoid unnecessary elections.
 ### `raft_vote_timeout`
 
 Time candidate waits for a majority of granted votes during
-election (milliseconds). Uses exponential backoff up to
-raft_max_vote_timeout.
+election. Uses exponential backoff up to raft_max_vote_timeout.
 
 - **Default:** `200`
 - **Range:** `100` to `4294967295`
 
 ### `raft_max_vote_timeout`
 
-Upper bound for raft_vote_timeout after exponential backoff
-(milliseconds). Limits how long a candidate will wait between
-election attempts.
+Upper bound for raft_vote_timeout after exponential backoff. Limits
+how long a candidate will wait between election attempts.
 
 - **Default:** `1500`
 - **Range:** `100` to `4294967295`
@@ -228,19 +228,19 @@ election attempts.
 Timeout after which session to replication system is considered
 expired if there is no activity. If the node cannot communicate
 with the leader within this time period, it will be evicted from
-the cluster (seconds).
+the cluster.
 
-- **Default:** `15`
-- **Range:** `1` to `4294967295`
+- **Default:** `15000`
+- **Range:** `1000` to `4294967295`
 
 ### `raft_liveness_timeout`
 
 Timeout after which the node is considered unresponsive. If no
 replication events appear in the log within this period, the
-node moves to non-primary state (seconds).
+node moves to non-primary state.
 
-- **Default:** `20`
-- **Range:** `1` to `4294967295`
+- **Default:** `20000`
+- **Range:** `1000` to `4294967295`
 
 ### `raft_max_reconnect_attempts`
 
