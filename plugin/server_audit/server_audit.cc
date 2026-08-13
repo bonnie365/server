@@ -1159,10 +1159,15 @@ static size_t log_header(char *message, size_t message_len,
     host_len= userip_len;
     host= userip;
   }
-  if (port == 0) {
-    port_str[0] = '\0';
-  } else {
-    my_snprintf(port_str, sizeof(port_str), ":%u", port);
+
+  if (port == 0)
+  {
+    strncpy(port_str, "unavailable", sizeof(port_str) - 1);
+    port_str[sizeof(port_str) - 1] = '\0';
+  }
+  else
+  {
+    my_snprintf(port_str, sizeof(port_str), "%u", port);
   }
 
   /*
@@ -1177,7 +1182,7 @@ static size_t log_header(char *message, size_t message_len,
 
   if (output_type == OUTPUT_SYSLOG)
     return my_snprintf(message, message_len,
-        "%.*s,%.*s,%.*s%s,%d,%lld,%s",
+        "%.*s,%.*s,%.*s:%s,%d,%lld,%s",
         (int) serverhost_len, serverhost,
         username_len, username,
         host_len, host, port_str,
@@ -1185,7 +1190,7 @@ static size_t log_header(char *message, size_t message_len,
 
   (void) localtime_r(ts, &tm_time);
   return my_snprintf(message, message_len,
-      "%04d%02d%02d %02d:%02d:%02d,%.*s,%.*s,%.*s%s,%d,%lld,%s",
+      "%04d%02d%02d %02d:%02d:%02d,%.*s,%.*s,%.*s:%s,%d,%lld,%s",
       tm_time.tm_year+1900, tm_time.tm_mon+1, tm_time.tm_mday,
       tm_time.tm_hour, tm_time.tm_min, tm_time.tm_sec,
       (int) serverhost_len, serverhost,

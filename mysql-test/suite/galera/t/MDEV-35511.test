@@ -25,6 +25,7 @@ let $MYSQLD_DATADIR= `SELECT @@datadir`;
 let SEARCH_COUNT= 9;
 let SEARCH_FILE= $MYSQLD_DATADIR/server_audit.log;
 source include/wait_for_line_count_in_file.inc;
+--replace_regex /[0-9]* [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\,[^,]*\,/TIME,HOSTNAME,/ /<wsrep_applier>\,:(?:[0-9]+|unavailable)/<wsrep_applier>:PORT/ /localhost:(?:[0-9]+|unavailable)/localhost:PORT/ /\,[0-9]+\,/,ID,/ /\,[0-9]+/,ID/
 cat_file $SEARCH_FILE;
 
 --echo # resetting the test state

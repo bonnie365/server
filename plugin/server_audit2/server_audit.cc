@@ -15,7 +15,7 @@
 
 
 #define PLUGIN_VERSION 0x0207
-#define PLUGIN_STR_VERSION "2.7.0"
+#define PLUGIN_STR_VERSION "2.8.0"
 
 #define _my_thread_var loc_thread_var
 
@@ -2072,7 +2072,7 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
   if (port == 0)
   {
     strncpy(port_str, "unavailable", sizeof(port_str) - 1);
-    port_str[sizeof(port_str) - 1] = '\0'; 
+    port_str[sizeof(port_str) - 1] = '\0';
   }
   else
   {
