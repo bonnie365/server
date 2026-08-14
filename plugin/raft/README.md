@@ -81,6 +81,9 @@ production.
 
 Port to listen for incoming cluster connections.
 
+- **Default:** `50002`
+- **Range:** `0` to `65535`
+
 ### `raft_sst_listen_port`
 
 Port to listen for SST requests.
@@ -256,8 +259,8 @@ Indicates whether SSL/TLS is enabled for cluster communication.
 Possible values are `YES`, `NO`, `DISABLED`.
 This is a read-only variable that reflects the current SSL state.
 
-- **Default:** `NO`
-- **Values:** `YES`, `NO`, `DISABLED`, `VERIFY_PEER`
+- **Default:** `YES`
+- **Values:** `YES`, `NO`, `DISABLED`
 
 ### `raft_ssl_key`
 
@@ -322,7 +325,7 @@ This variable is read-only and must be set at server startup.
 
 Verify server's certificate to prevent man-in-the-middle attacks
 
-- **Default:** `YES`
+- **Default:** `NO`
 - **Values:** `YES`, `NO`
 
 ### `raft_ssl_verbose`
@@ -341,6 +344,31 @@ This variable is read-only and must be set at server startup.
 ### `raft_leadership_priority`
 
 Priority for the current node to become a leader.
+
+- **Default:** `0`
+- **Range:** `-2147483647` to `2147483647`
+
+### `raft_applied_event_memory_limit`
+
+Maximum memory in bytes used by write set payloads of replication
+events that have been received but not applied yet. When the limit
+is exceeded, the plugin stops receiving events from the local Raft
+server until enough events have been applied. The limit is soft: a
+single write set larger than the limit is always received.
+
+- **Default:** `134217728` (128 MB)
+- **Range:** `0` to `18446744073709551615`
+- **Values:** `0` disables the limit
+
+### `raft_segment_id`
+
+Node segment ID that identifies its datacenter. The identifier can
+be either a human-readable string up to 15 characters long or a
+UUID. The default value (unset) indicates no segmentation. This
+variable is read-only and must be set at server startup.
+
+- **Default:** unset (no segmentation)
+- **Values:** Human-readable string (max 15 chars) or UUID
 
 ## Status Variables
 
@@ -391,6 +419,29 @@ The drift between minimum and maximum of last committed log
 indices reported by the nodes. The value is updated only on
 Leader.
 
+### `raft_applied_event_bytes`
+
+Current payload bytes of remote write sets handed to the server
+which have not been reported committed yet.
+
+### `raft_applied_event_bytes_max`
+
+High water mark of `raft_applied_event_bytes` since server start.
+
+### `raft_applied_event_count`
+
+Number of write sets accounted in `raft_applied_event_bytes`.
+
+### `raft_applied_event_memory_paused`
+
+Non-zero while event delivery is paused because
+`raft_applied_event_bytes` exceeded `raft_applied_event_memory_limit`.
+
+### `raft_applied_event_memory_pauses`
+
+Number of times event delivery has been paused on the
+`raft_applied_event_memory_limit`.
+
 ### `raft_event_store_disk_total_bytes`
 
 Total size in bytes of the event store on disk. Reported as `0`
@@ -437,6 +488,11 @@ Maximum size of event batches processed by the Raft server.
 This value represents the largest number of events grouped together
 in a single batch during replication. The value is computed over
 rolling sample window.
+
+### `raft_segment_id`
+
+The segment ID currently used by the local server, as set by
+`raft_segment_id` system variable.
 
 ## Information Schema Tables
 
@@ -505,17 +561,18 @@ Displays the complete server status as a JSON document. This table provides
 a comprehensive view of the Raft server's internal state, including all
 metrics, connections, timers, and statistics in their raw JSON format.
 
-The table contains a single row with one column:
-
-- `SERVER_STATUS_JSON` (LONGTEXT): Complete JSON document containing the
-  server status.
-
 This table is useful for providing a complete snapshot of the Raft server's
 internal state for debugging and monitoring purposes.
 
+The table contains a single row with the following columns:
+
+- `SERVER_STATUS_JSON` (LONGTEXT): Complete JSON document containing the
+  Raft server status.
+- `PLUGIN_STATUS_JSON` (LONGTEXT): JSON document containing plugin-level
+  status.
+
 Note: The JSON structure may be extended in future versions to include
-additional server and plugin-level status information alongside the server
-status.
+additional server and plugin-level status information.
 
 ## Limitations
 
