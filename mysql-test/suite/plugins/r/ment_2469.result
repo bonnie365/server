@@ -37,10 +37,7 @@ drop procedure p1;
 drop database sa_db;
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
-INSERT INTO mysql.server_audit_filters VALUES
-('log_all','{}'),
-('query_ddl','{"query_event":"DDL"}'),
-('query_dml','{"query_event":"DML"}');
+INSERT INTO mysql.server_audit_filters VALUES ('log_all','{}'), ('query_ddl','{"query_event":"DDL"}'), ('query_dml','{"query_event":"DML"}');
 INSERT INTO mysql.server_audit_users VALUES ('%','root','log_all');
 SET GLOBAL server_audit_reload_filters=ON;
 create table t2 (id int);
@@ -70,8 +67,7 @@ disconnect con1;
 connect(localhost,no_such_user,,mysql,MASTER_PORT,MASTER_SOCK);
 connect  bad,localhost,no_such_user,,mysql;
 ERROR 28000: Access denied for user 'no_such_user'@'localhost' (using password: NO)
-INSERT INTO mysql.server_audit_filters VALUES
-('f1','{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}');
+INSERT INTO mysql.server_audit_filters VALUES ('f1','{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}');
 UPDATE mysql.server_audit_users SET filtername='f1' WHERE host='%' AND user='root';
 SET GLOBAL server_audit_reload_filters=ON;
 create table t3 (id int);
@@ -143,9 +139,9 @@ drop table t3;
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CREATE","database":"mysql","table":"server_audit_users"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"truncate mysql.server_audit_users","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_filters"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_filters VALUES\n(\'log_all\',\'{}\'),\n(\'query_ddl\',\'{"query_event":"DDL"}\'),\n(\'query_dml\',\'{"query_event":"DML"}\')","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_filters VALUES ('log_all','{}'), ('query_ddl','{\"query_event\":\"DDL\"}'), ('query_dml','{\"query_event\":\"DML\"}')","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_users"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_users VALUES (\'%\',\'root\',\'log_all\')","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_users VALUES ('%','root','log_all')","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","reload_filters":"ON","status":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET GLOBAL server_audit_reload_filters=ON","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CREATE","database":"test","table":"t2"}
@@ -165,7 +161,7 @@ drop table t3;
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 1, 2","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"(select 3)","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select /* comment */ 4","error":0}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"set @q = \'select 5\'","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"set @q = 'select 5'","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"prepare stmt from @q","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 5","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"deallocate prepare stmt","error":0}
@@ -174,9 +170,9 @@ drop table t3;
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","info":"","status":1045,"tls_version":"TLS_VERSION"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"TLS_VERSION"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_filters"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_filters VALUES\n(\'f1\',\'{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}\')","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_filters VALUES ('f1','{\"connect_event\":\"DISCONNECT\",\"table_event\":[\"READ\",\"WRITE\"]}')","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_users"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"UPDATE mysql.server_audit_users SET filtername=\'f1\' WHERE host=\'%\' AND user=\'root\'","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"UPDATE mysql.server_audit_users SET filtername='f1' WHERE host='%' AND user='root'","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","reload_filters":"ON","status":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"test","table":"t3"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"READ","database":"mysql","table":"table_stats"}
@@ -188,7 +184,7 @@ drop table t3;
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"index_stats"}
 #
 # MENT-2786: Changing server_audit_log_format produces
-# a mixed-formataudit log without rotation or warning
+# a mixed-format audit log without rotation or warning
 #
 set global server_audit_file_path='server_audit.log';
 set global server_audit_log_format=CSV;
@@ -215,10 +211,52 @@ select 12345 as test_syslog;
 test_syslog
 12345
 DATE_TIME HOST server_audit2_syslog_json.log:  {"serverhost":"HOST","username":"USER","host":"HOST","port":"PORT","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 12345 as test_syslog","error":0}
-set global server_audit_logging=OFF;
-set global server_audit_output_type=file;
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
 uninstall plugin server_audit;
 Warnings:
 Warning	1620	Plugin is busy and will be uninstalled on shutdown
+#
+# MENT-2789: Single double-quote in a query breaks the JSON format
+#
+install plugin server_audit soname 'server_audit2';
+set global server_audit_file_path='server_audit.log';
+set global server_audit_output_type=file;
+set global server_audit_log_format=JSON;
+set global server_audit_logging=ON;
+set global server_audit_syslog_ident='ident_"_009';
+SELECT json_valid(LOAD_FILE('DATADIR/tmp_audit.log')) AS is_valid_json;;
+is_valid_json
+1
+set global server_audit_file_path='server_audit.log';
+CREATE USER 'ment2469_dummy"user'@'localhost' IDENTIFIED BY 'pwd010';
+GRANT SELECT ON *.* TO 'ment2469_dummy"user'@'localhost';
+connect  con_evil,localhost,'ment2469_dummy"user',pwd010,,,,;
+connection con_evil;
+select 555010 as issue010_marker;
+issue010_marker
+555010
+disconnect con_evil;
+connection default;
+DROP USER 'ment2469_dummy"user'@'localhost';
+CREATE TEMPORARY TABLE test.log_check (line LONGTEXT);
+LOAD DATA INFILE 'DATADIR/tmp_lines.log' INTO TABLE test.log_check FIELDS TERMINATED BY '\n' ESCAPED BY '''';
+SELECT line, JSON_VALID(line) AS is_valid_json FROM test.log_check;
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"CREATE USER ment2469_dummy\"user@HOSTNAME IDENTIFIED BY *****","error":0}
+is_valid_json	1
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"GRANT SELECT ON *.* TO ment2469_dummy\"user@HOSTNAME","error":0}
+is_valid_json	1
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","info":"","status":0,"tls_version":""}
+is_valid_json	1
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 555010 as issue010_marker","error":0}
+is_valid_json	1
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":0,"tls_version":""}
+is_valid_json	1
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"DROP USER ment2469_dummy\"user@HOSTNAME","error":0}
+is_valid_json	1
+DROP TABLE test.log_check;
+uninstall plugin server_audit;
+Warnings:
+Level	Warning
+Code	1620
+Message	Plugin is busy and will be uninstalled on shutdown

@@ -737,7 +737,7 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'DROP USER ssl_user1@localho
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,query_log_Limit=15,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'set global serv',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select (1), (2)',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select \'A\', ',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select \'A\', \'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,query_log_Limit=1024,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'set global server_audit_query_log_limit= 1024',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,CREATE,sa_db,t1,

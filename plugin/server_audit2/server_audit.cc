@@ -2041,9 +2041,67 @@ static const char esc_map[ESC_MAP_SIZE]=
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '\\', 0, 0, 0
 };
 
+static const char esc_map_json[ESC_MAP_SIZE]=
+{
+  0, 0, 0, 0, 0, 0, 0, 0, 'b', 't', 'n', 0, 'f', 'r', 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, '"',0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '\\',0, 0, 0
+};
+
+
 static char escaped_char(char c)
 {
-  return ((unsigned char ) c) >= ESC_MAP_SIZE ? 0 : esc_map[(unsigned char) c];
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    return ((unsigned char)c) >= ESC_MAP_SIZE ? 0 : esc_map_json[(unsigned char)c];
+  }
+
+  /* Non-JSON modes should use the standard escape map */
+  return ((unsigned char)c) >= ESC_MAP_SIZE ? 0 : esc_map[(unsigned char)c];
+}
+
+static size_t escape_string(const char *str, size_t len, char *buf, size_t buf_len)
+{
+  if (!buf || buf_len == 0)
+    return 0;
+
+  if (!str || len == 0)
+  {
+    *buf = '\0';
+    return 0;
+  }
+
+  const char *src = str;
+  const char *end = str + len;
+  char *dst = buf;
+  char *dst_end = buf + buf_len - 1; /* Reserve 1 byte for null terminator '\0' */
+
+  while (src < end && dst < dst_end)
+  {
+    unsigned char c = (unsigned char)*src;
+    char esc = escaped_char(c);
+
+    if (esc)
+    {
+      /* Needs 2 bytes available: '\\' and 'esc' */
+      if (dst + 1 >= dst_end)
+        break;
+
+      *dst++ = '\\';
+      *dst++ = esc;
+    }
+    else
+    {
+      *dst++ = (char)c;
+    }
+    src++;
+  }
+
+  *dst = '\0';
+  return (size_t)(dst - buf);
 }
 
 
@@ -2108,6 +2166,11 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
   MYSQL_TIME local_TIME;
   char port_str[16];
 
+  /* Buffers for JSON-escaped string fields */
+  char esc_serverhost[HOSTNAME_LENGTH];
+  char esc_username[USERNAME_CHAR_LENGTH];
+  char esc_host[USERNAME_CHAR_LENGTH];
+
   memset(curr_timestamp, 0, sizeof(curr_timestamp));
 
   if (host_len == 0 && userip_len != 0)
@@ -2126,31 +2189,44 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
     my_snprintf(port_str, sizeof(port_str), "%u", port);
   }
 
+  /* Escape string fields outside output_type checks so they're always initialized for JSON */
+  if (log_format == LOG_FORMAT_JSON)
+  {
+    escape_string(serverhost ? serverhost : "", serverhost ? serverhost_len : 0,
+                  esc_serverhost, sizeof(esc_serverhost));
+
+    escape_string(username ? username : "", username ? username_len : 0,
+                  esc_username, sizeof(esc_username));
+
+    escape_string(host ? host : "", host ? host_len : 0,
+                  esc_host, sizeof(esc_host));
+  }
+
   if (output_type == OUTPUT_SYSLOG)
   {
     if (log_format == LOG_FORMAT_JSON)
-     return my_snprintf(message, message_len,
-                   "{\"serverhost\":\"%.*s\","
-                   "\"username\":\"%.*s\","
-                   "\"host\":\"%.*s\","
-                   "\"port\":\"%s\","
-                   "\"connection_id\":%d,"
-                   "\"query_id\":%lld,"
-                   "\"operation\":\"%s\"}",
-                   (int) serverhost_len, serverhost ? serverhost : "",
-                   (int) username_len, username ? username : "",
-                   (int) host_len, host ? host : "",
-                   port_str,
-                   connection_id,
-                   query_id,
-                   operation ? operation : "");
-  else
-    return my_snprintf(message, message_len,
-         "%.*s,%.*s,%.*s:%s,%d,%lld,%s",
-        serverhost_len, serverhost,
-        username_len, username,
-        host_len, host, port_str,
-        connection_id, query_id, operation);
+      return my_snprintf(message, message_len,
+                         "{\"serverhost\":\"%s\","
+                         "\"username\":\"%s\","
+                         "\"host\":\"%s\","
+                         "\"port\":\"%s\","
+                         "\"connection_id\":%d,"
+                         "\"query_id\":%lld,"
+                         "\"operation\":\"%s\"}",
+                         esc_serverhost,
+                         esc_username,
+                         esc_host,
+                         port_str,
+                         connection_id,
+                         query_id,
+                         operation ? operation : "");
+    else
+      return my_snprintf(message, message_len,
+                         "%.*s,%.*s,%.*s:%s,%d,%lld,%s",
+                         serverhost_len, serverhost,
+                         username_len, username,
+                         host_len, host, port_str,
+                         connection_id, query_id, operation);
   }
 
   (void) localtime_r(ts, &tm_time);
@@ -2165,31 +2241,31 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
 
   if (log_format == LOG_FORMAT_JSON)
   {
-    return my_snprintf( message, message_len,
-      "{\"timestamp\":\"%s\","
-      "\"serverhost\":\"%s\","
-     "\"username\":\"%s\","
-      "\"host\":\"%s\","
-      "\"connection_id\":%u,"
-      "\"query_id\":%lld,"
-      "\"operation\":\"%s\"}",
-      curr_timestamp,
-      serverhost ? serverhost : "",
-      username ? username : "",
-      host ? host : "",
-      connection_id,
-      query_id,
-      operation ? operation : "");
+    return my_snprintf(message, message_len,
+                       "{\"timestamp\":\"%s\","
+                       "\"serverhost\":\"%s\","
+                       "\"username\":\"%s\","
+                       "\"host\":\"%s\","
+                       "\"connection_id\":%u,"
+                       "\"query_id\":%lld,"
+                       "\"operation\":\"%s\"}",
+                       curr_timestamp,
+                       esc_serverhost,
+                       esc_username,
+                       esc_host,
+                       connection_id,
+                       query_id,
+                       operation ? operation : "");
   }
   else
   {
     return my_snprintf(message, message_len,
-    "%s,%.*s,%.*s,%.*s:%s,%d,%lld,%s",
-    res.str,
-    serverhost_len, serverhost,
-    username_len, username,
-    host_len, host, port_str,
-    connection_id, query_id, operation);
+                       "%s,%.*s,%.*s,%.*s:%s,%d,%lld,%s",
+                       res.str,
+                       serverhost_len, serverhost,
+                       username_len, username,
+                       host_len, host, port_str,
+                       connection_id, query_id, operation);
   }
 }
 
@@ -2198,7 +2274,7 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
 {
   time_t ctime;
   size_t csize;
-  char message[1024];
+  char message[1024], esc_db[256], esc_value[512];;
   const char *user= 0;
   const char *host= 0;
   const char *ip= 0;
@@ -2245,12 +2321,15 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
   {
     if (csize > 0 && message[csize - 1] == '}')
       csize--;
- 
+
+    escape_string(db ? db : "", db_len, esc_db, sizeof(esc_db));
+    escape_string(value ? value : "", value ? strlen(value) : 0, esc_value, sizeof(esc_value));
+
     csize += my_snprintf(message + csize, sizeof(message) - 1- csize,
                          ",\"database\":\"%.*s\",\"%s\":\"%s\",\"status\":%d}\n",
-                         (int) db_len, db,
+                         (int) db_len, esc_db,
                          var_name,
-                        value ? value : "",
+                         esc_value,
                          status);
   }
   else
@@ -2260,7 +2339,6 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
   }
   return write_log(message, csize);
 }
-
 
 static int log_uint_config(MYSQL_THD thd,
                            const char *var_name, unsigned long long value)
@@ -2303,7 +2381,7 @@ static int log_proxy(MYSQL_THD thd,
                         ",\"database\":\"%.*s\","
                          "\"proxy_user\":\"%.*s\","
                          "\"proxy_host\":\"%.*s\","
-                        "\"status\":%d}", // Added \n here
+                        "\"status\":%d}",
                         (int) cn->db.length, cn->db.str,
                          (int) proxy_user_len, proxy_user,
                          (int) proxy_host_len, proxy_host,
@@ -2420,34 +2498,6 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
   return writeln_and_lock(message, csize);
 }
 
-static size_t escape_string(const char *str, unsigned int len,
-                          char *result, size_t result_len)
-{
-  const char *res_start= result;
-  const char *res_end= result + result_len - 2;
-  while (len)
-  {
-    char esc_c;
-
-    if (result >= res_end)
-      break;
-    if ((esc_c= escaped_char(*str)))
-    {
-      if (result+1 >= res_end)
-        break;
-      *(result++)= '\\';
-      *(result++)= esc_c;
-    }
-    else if (is_space(*str))
-      *(result++)= ' ';
-    else
-      *(result++)= *str;
-    str++;
-    len--;
-  }
-  *result= 0;
-  return result - res_start;
-}
 
 /*
   Replace "password" with "*****" in

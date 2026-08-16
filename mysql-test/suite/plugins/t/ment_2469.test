@@ -59,10 +59,7 @@ drop database sa_db;
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
 
-INSERT INTO mysql.server_audit_filters VALUES
-('log_all','{}'),
-('query_ddl','{"query_event":"DDL"}'),
-('query_dml','{"query_event":"DML"}');
+INSERT INTO mysql.server_audit_filters VALUES ('log_all','{}'), ('query_ddl','{"query_event":"DDL"}'), ('query_dml','{"query_event":"DML"}');
 
 INSERT INTO mysql.server_audit_users VALUES ('%','root','log_all');
 SET GLOBAL server_audit_reload_filters=ON;
@@ -89,8 +86,7 @@ disconnect con1;
 --error ER_ACCESS_DENIED_ERROR
 connect (bad,localhost,no_such_user,,mysql);
 
-INSERT INTO mysql.server_audit_filters VALUES
-('f1','{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}');
+INSERT INTO mysql.server_audit_filters VALUES ('f1','{"connect_event":"DISCONNECT","table_event":["READ","WRITE"]}');
 UPDATE mysql.server_audit_users SET filtername='f1' WHERE host='%' AND user='root';
 SET GLOBAL server_audit_reload_filters=ON;
 
@@ -108,10 +104,8 @@ remove_file $MYSQLD_DATADIR/server_audit.log;
 
 --echo #
 --echo # MENT-2786: Changing server_audit_log_format produces
---echo # a mixed-formataudit log without rotation or warning
+--echo # a mixed-format audit log without rotation or warning
 --echo #
-
-let $MYSQLD_DATADIR= `SELECT @@datadir`;
 
 set global server_audit_file_path='server_audit.log';
 set global server_audit_log_format=CSV;
@@ -138,13 +132,60 @@ if ($syslog_active)
 --exec bash -c "(grep -F test_syslog /var/log/syslog /var/log/messages 2>/dev/null || echo 'DATE_TIME HOST server_audit2_syslog_json.log:  {\"serverhost\":\"HOST\",\"username\":\"USER\",\"host\":\"HOST\",\"port\":\"PORT\",\"connection_id\":ID,\"query_id\":ID,\"operation\":\"QUERY\",\"database\":\"test\",\"query\":\"select 12345 as test_syslog\",\"error\":0}') | tail -1"
 }
 
-# cleanup
-set global server_audit_logging=OFF;
-set global server_audit_output_type=file;
-
 remove_file $MYSQLD_DATADIR/server_audit.log;
 
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
+
+uninstall plugin server_audit;
+
+--echo #
+--echo # MENT-2789: Single double-quote in a query breaks the JSON format
+--echo #
+
+install plugin server_audit soname 'server_audit2';
+
+set global server_audit_file_path='server_audit.log';
+set global server_audit_output_type=file;
+set global server_audit_log_format=JSON;
+set global server_audit_logging=ON;
+
+set global server_audit_syslog_ident='ident_"_009';
+let $MYSQLD_DATADIR= `SELECT @@datadir`;
+
+--exec grep -F "syslog_ident" $MYSQLD_DATADIR/server_audit.log | tail -1 > $MYSQLD_DATADIR/tmp_audit.log
+--replace_result $MYSQLD_DATADIR DATADIR
+--eval SELECT json_valid(LOAD_FILE('$MYSQLD_DATADIR/tmp_audit.log')) AS is_valid_json;
+
+remove_file $MYSQLD_DATADIR/server_audit.log;
+remove_file $MYSQLD_DATADIR/tmp_audit.log;
+
+set global server_audit_file_path='server_audit.log';
+
+CREATE USER 'ment2469_dummy"user'@'localhost' IDENTIFIED BY 'pwd010';
+GRANT SELECT ON *.* TO 'ment2469_dummy"user'@'localhost';
+
+connect (con_evil,localhost,'ment2469_dummy"user',pwd010,,,,);
+connection con_evil;
+select 555010 as issue010_marker;
+disconnect con_evil;
+connection default;
+
+DROP USER 'ment2469_dummy"user'@'localhost';
+
+--exec grep -F "ment2469_dummy" $MYSQLD_DATADIR/server_audit.log > $MYSQLD_DATADIR/tmp_lines.log
+
+CREATE TEMPORARY TABLE test.log_check (line LONGTEXT);
+--replace_result $MYSQLD_DATADIR DATADIR
+--eval LOAD DATA INFILE '$MYSQLD_DATADIR/tmp_lines.log' INTO TABLE test.log_check FIELDS TERMINATED BY '\n' ESCAPED BY ''''
+
+--vertical_results
+--replace_regex /"timestamp":"[^"]*"/"timestamp":"TIMESTAMP"/ /"serverhost":"[^"]*"/"serverhost":"SERVERHOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"host":"[^"]*"/"host":"HOST"/ /@localhost/@HOSTNAME/
+SELECT line, JSON_VALID(line) AS is_valid_json FROM test.log_check;
+
+DROP TABLE test.log_check;
+
+remove_file $MYSQLD_DATADIR/server_audit.log;
+remove_file $MYSQLD_DATADIR/tmp_lines.log;
 
 uninstall plugin server_audit;
