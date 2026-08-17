@@ -4960,6 +4960,15 @@ public:
     return (slave_run_triggers_for_rbr && !master_had_triggers) ||
             slave_run_triggers_for_rbr == SLAVE_RUN_TRIGGERS_FOR_RBR_ENFORCE;
   }
+  /*
+    The conflict type that a mismatch in the non-PK attributes maps to for
+    this event kind, or TRG_EVENT_MAX when the event kind has no such
+    conflict. find_row() consults it to decide whether looking for the
+    mismatch is useful at all: with no resolver defined for that conflict
+    the mismatch must be left alone rather than turned into an error.
+  */
+  virtual trg_event_type cdr_mismatch_trg_type() const
+  { return TRG_EVENT_MAX; }
   virtual bool is_cdr_conflict(int err, rpl_group_info *rgi,
 			       trg_event_type *trg_type);
 #endif
@@ -5321,6 +5330,8 @@ public:
 
 #if defined(MYSQL_SERVER) && defined(HAVE_REPLICATION)
   uint8 get_trg_event_map() const override;
+  trg_event_type cdr_mismatch_trg_type() const override
+  { return TRG_EVENT_CONFLICT_UPDATE; }
   bool is_cdr_conflict(int err, rpl_group_info *rgi,
 		       trg_event_type *trg_type) override;
 #endif
@@ -5413,6 +5424,8 @@ public:
   {
     *rows -= m_row_count;
   }
+  trg_event_type cdr_mismatch_trg_type() const override
+  { return TRG_EVENT_CONFLICT_DELETE_UPDATE; }
   bool is_cdr_conflict(int err, rpl_group_info *rgi,
 		       trg_event_type *trg_type) override;
 #endif

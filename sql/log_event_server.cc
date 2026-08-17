@@ -7928,8 +7928,10 @@ Write_rows_log_event::write_row(rpl_group_info *rgi,
 
       trg_event_type trg_type;
       int handler_error= m_write_record->last_errno();
-      bool is_cdr= invoke_triggers && table->triggers->has_cdr_triggers() &&
-		   is_cdr_conflict(handler_error, rgi, &trg_type);
+      bool is_cdr= invoke_triggers &&
+		   is_cdr_conflict(handler_error, rgi, &trg_type) &&
+		   table->triggers->has_triggers(trg_type,
+						 TRG_ACTION_AT_CONFLICT);
       if (is_cdr)
       {
 	bool trg_error_row= false;
@@ -8499,6 +8501,10 @@ int Rows_log_event::find_row(rpl_group_info *rgi, bool do_compare_records)
   /* Drop the explicit value marks left by the previously unpacked row */
   table->reset_default_fields();
   error= unpack_current_row(rgi);
+  /*
+    Fill the ORG buffer regardless of which CDR-resolver(s)
+    exist. They all may need ORG.
+  */
   if (!error && do_compare_records && m_table->triggers->has_cdr_triggers())
     memcpy(table->record[3], table->record[0], table->s->reclength);
   m_vers_from_plain= false;
@@ -8750,8 +8756,16 @@ end:
     issue_long_find_row_warning(get_general_type_code(), m_table->alias.c_ptr(), 
                                 is_index_scan, rgi);
 comp_rec:
+  /*
+    Look for a mismatch in the non-PK attributes only when this event kind's
+    mismatch conflict has a resolver defined. Without one the mismatch could
+    not be resolved anyway, and reporting it would merely replace the plain
+    RBR outcome with an error that a CDR-less slave never produces.
+  */
   if (error == 0 && rgi->rli->mi /* !online alter */ && do_compare_records &&
-      m_table->triggers->has_cdr_triggers())
+      cdr_mismatch_trg_type() != TRG_EVENT_MAX &&
+      m_table->triggers->has_triggers(cdr_mismatch_trg_type(),
+                                      TRG_ACTION_AT_CONFLICT))
   {
     if (record_compare(table, m_vers_from_plain, 3))
     {
@@ -8827,11 +8841,11 @@ int Delete_rows_log_event::do_exec_row(rpl_group_info *rgi)
   int error;
   const bool invoke_triggers= m_table->triggers && do_invoke_trigger();
   trg_event_type trg_type;
-  bool is_cdr= false;
 
   thd_proc_info(thd, "Delete_rows_log_event::find_row()");
   if (likely(!(error= find_row(rgi, invoke_triggers))) ||
-      (is_cdr= (invoke_triggers && is_cdr_conflict(error, rgi, &trg_type))))
+      (invoke_triggers && is_cdr_conflict(error, rgi, &trg_type) &&
+       m_table->triggers->has_triggers(trg_type, TRG_ACTION_AT_CONFLICT)))
   {
     bool trg_skip_row= false;
     if (error)
@@ -9058,12 +9072,12 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
   bool invoke_triggers= (m_table->triggers && do_invoke_trigger());
   bool trg_skip_row= false;
   trg_event_type trg_type;
-  bool is_cdr;
 
   thd_proc_info(thd, "Update_rows_log_event::find_row()");
   int error= find_row(rgi, invoke_triggers);
   if (unlikely(error) &&
-      !(is_cdr= (invoke_triggers && is_cdr_conflict(error, rgi, &trg_type))))
+      !(invoke_triggers && is_cdr_conflict(error, rgi, &trg_type) &&
+	m_table->triggers->has_triggers(trg_type, TRG_ACTION_AT_CONFLICT)))
   {
     if (error == SLAVE_ERR_RECORD_CHANGED)
       my_error(ER_INCONSISTENT_SLAVE_TABLE, MYF(0));

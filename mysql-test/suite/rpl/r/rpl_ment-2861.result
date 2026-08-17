@@ -1,0 +1,52 @@
+include/master-slave.inc
+[connection master]
+connection slave;
+connection master;
+CREATE TABLE t1 (a INT PRIMARY KEY, b INT) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1,1),(2,2);
+connection slave;
+connection slave;
+SET @save_slave_run_triggers_for_rbr = @@global.slave_run_triggers_for_rbr;
+SET @@global.slave_run_triggers_for_rbr= YES;
+SET sql_log_bin= 0;
+CREATE TRIGGER plain_bi BEFORE INSERT ON t1 FOR EACH ROW SET NEW.b= NEW.b;
+CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW BEGIN END;
+DELETE FROM t1;
+SET sql_log_bin= 1;
+connection master;
+UPDATE t1 SET b=99 WHERE a=1;
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1032]
+SELECT count(*) = 0 as "empty" FROM t1;
+empty
+1
+set @@global.sql_slave_skip_counter=1;
+include/start_slave.inc
+connection master;
+connection slave;
+connection master;
+DELETE FROM t1 WHERE a=2;
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1032]
+SELECT count(*) = 0 as "empty" FROM t1;
+empty
+1
+set @@global.sql_slave_skip_counter=1;
+include/start_slave.inc
+connection master;
+connection slave;
+connection slave;
+DROP TRIGGER cdr_ii;
+CREATE TRIGGER cdr_uu FOR CONFLICT UPDATE_UPDATE ON t1 FOR EACH ROW BEGIN END;
+INSERT INTO t1 VALUES (3,-3);
+connection master;
+INSERT INTO t1 VALUES (3,3);
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1062]
+set @@global.sql_slave_skip_counter=1;
+include/start_slave.inc
+connection master;
+DROP TABLE t1;
+connection slave;
+SET @@global.slave_run_triggers_for_rbr = @save_slave_run_triggers_for_rbr;
+include/rpl_end.inc

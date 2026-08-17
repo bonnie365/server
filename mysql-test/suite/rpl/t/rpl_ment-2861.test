@@ -1,0 +1,83 @@
+--source include/have_innodb.inc
+--source include/have_binlog_format_row.inc
+--source include/master-slave.inc
+
+--connection slave
+--disable_query_log
+call mtr.add_suppression("Can.t find record in 't1'");
+--enable_query_log
+
+--connection master
+CREATE TABLE t1 (a INT PRIMARY KEY, b INT) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1,1),(2,2);
+--sync_slave_with_master
+
+# Part 1 of what is immediately reported - UPDATE and also DELETE that is
+#        handled rather similarly.
+# Prove that active but unrelated triggers do not force CDR implicit applying.
+--connection slave
+SET @save_slave_run_triggers_for_rbr = @@global.slave_run_triggers_for_rbr;
+SET @@global.slave_run_triggers_for_rbr= YES;
+SET sql_log_bin= 0;
+CREATE TRIGGER plain_bi BEFORE INSERT ON t1 FOR EACH ROW SET NEW.b= NEW.b;
+CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW BEGIN END;
+DELETE FROM t1;
+SET sql_log_bin= 1;
+
+--connection master
+UPDATE t1 SET b=99 WHERE a=1;
+
+#--sync_slave_with_master
+--connection slave
+let $slave_sql_errno= 1032;
+source include/wait_for_slave_sql_error.inc;
+
+SELECT count(*) = 0 as "empty" FROM t1;
+
+set @@global.sql_slave_skip_counter=1;
+--source include/start_slave.inc
+
+--connection master
+--sync_slave_with_master
+
+--connection master
+DELETE FROM t1 WHERE a=2;
+
+# --sync_slave_with_master
+--connection slave
+let $slave_sql_errno= 1032;
+source include/wait_for_slave_sql_error.inc;
+
+SELECT count(*) = 0 as "empty" FROM t1;
+set @@global.sql_slave_skip_counter=1;
+--source include/start_slave.inc
+
+--connection master
+--sync_slave_with_master
+
+#
+# Part 2 of INSERT case.
+# Prove all but INSERT_INSERT trigger do not invoke the Write-rows CDR branch.
+#
+--connection slave
+DROP TRIGGER cdr_ii;
+CREATE TRIGGER cdr_uu FOR CONFLICT UPDATE_UPDATE ON t1 FOR EACH ROW BEGIN END;
+INSERT INTO t1 VALUES (3,-3);
+
+--connection master
+INSERT INTO t1 VALUES (3,3);
+
+# --sync_slave_with_master
+--connection slave
+let $slave_sql_errno= 1062;
+source include/wait_for_slave_sql_error.inc;
+
+set @@global.sql_slave_skip_counter=1;
+--source include/start_slave.inc
+
+# cleanup
+--connection master
+DROP TABLE t1;
+--sync_slave_with_master
+SET @@global.slave_run_triggers_for_rbr = @save_slave_run_triggers_for_rbr;
+--source include/rpl_end.inc
