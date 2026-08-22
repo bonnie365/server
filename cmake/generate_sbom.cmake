@@ -157,6 +157,10 @@ FUNCTION(GENERATE_SBOM)
     # S3 aria is not compiled
     LIST(FILTER ALL_SUBMODULES EXCLUDE REGEX storage/maria/libmarias3)
   ENDIF()
+  IF(NOT TARGET duckdb)
+    # DuckDB is not compiled
+    LIST(FILTER ALL_SUBMODULES EXCLUDE REGEX duckdb)
+  ENDIF()
   # libmariadb/docs is not a library, so remove it
   LIST(FILTER ALL_SUBMODULES EXCLUDE REGEX libmariadb/docs)
 

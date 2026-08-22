@@ -207,14 +207,9 @@ then
   fi
 fi
 
-# Enable DuckDB storage engine plugin packaging
-#if grep -q "$architecture" storage/duckdb/debian/control && \
-#  [[ ! -f debian/mariadb-plugin-duckdb.install ]]
-#then
-#  echo >> debian/control
-#  cat storage/duckdb/debian/control >> debian/control
-#  cp -v storage/duckdb/debian/mariadb-plugin-duckdb.install debian/
-#fi
+# DuckDB is switched off in the enterprise build (see
+# cmake/build_configurations/enterprise.cmake), so ha_duckdb.so is never
+# built and the mariadb-plugin-duckdb package must not be generated.
 
 if [ -n "${AUTOBAKE_PREP_CONTROL_RULES_ONLY:-}" ]
 then

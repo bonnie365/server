@@ -1,3 +1,5 @@
+return()
+
 IF(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   MESSAGE_ONCE(duckdb "DuckDB: not Linux, skipping")
   return()
