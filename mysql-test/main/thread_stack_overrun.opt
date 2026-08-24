@@ -1,1 +1,1 @@
---thread-stack=256K
+--thread-stack=384K
