@@ -604,7 +604,7 @@ uint default_password_lifetime;
 my_bool disconnect_on_expired_password;
 #ifdef WITH_BLACKBOX
 ulong wsrep_black_box_size;
-char *wsrep_black_box_name;
+READ_ONLY_SYSVAR char *wsrep_black_box_name;
 #endif /* WITH_BLACKBOX */
 
 bool max_user_connections_checking=0;

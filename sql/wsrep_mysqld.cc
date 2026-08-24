@@ -105,7 +105,7 @@ my_bool wsrep_restart_slave;                    // Should mysql slave thread be
 my_bool wsrep_desync;                           // De(re)synchronize the node from the
                                                 // cluster
 ulonglong wsrep_mode;
-ulong wsrep_ssl_mode;                           // Select SSL implementation to
+READ_ONLY_SYSVAR ulong wsrep_ssl_mode;          // Select SSL implementation to
                                                 // use for provider connections
 // Print warning to log if the certificate is about to expire
 // after hours below this value.
