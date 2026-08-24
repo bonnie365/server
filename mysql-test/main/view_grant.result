@@ -2038,6 +2038,7 @@ SECURITY_TYPE	DEFINER
 CHARACTER_SET_CLIENT	latin1
 COLLATION_CONNECTION	latin1_swedish_ci
 ALGORITHM	UNDEFINED
+CREATE_OPTIONS	
 drop view v;
 drop function f;
 drop user 'root
