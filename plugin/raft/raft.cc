@@ -134,13 +134,9 @@ static const char* log_level_names[]=
   "DEBUG",
   NULL
 };
-static TYPELIB log_level_typelib= {
-  4,
-  "log_level_typelib",
-  log_level_names,
-  NULL,
-  NULL
-};
+
+static TYPELIB log_level_typelib= CREATE_TYPELIB_FOR(log_level_names);
+
 MYSQL_SYSVAR_ENUM(log_level, raft_log_level,
                  0,
                   "Message logging level",
@@ -414,13 +410,7 @@ const char* raft_log_durability_names[]= {
   NULL
 };
 
-static TYPELIB log_durability_typelib= {
-  3,
-  "log_durability_typelib",
-  raft_log_durability_names,
-  NULL,
-  NULL
-};
+static TYPELIB log_durability_typelib= CREATE_TYPELIB_FOR(raft_log_durability_names);
 
 ulong raft_log_durability= RAFT_LOG_DURABILITY_FLUSH;
 
