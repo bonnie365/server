@@ -1,19 +1,31 @@
 #
-# MDEV-38147 follow-up: the joiner must be able to reopen its binary log after
-# a mariabackup SST even when the log-bin directory does not exist yet.
+# MDEV-38147 follow-up: after a mariabackup SST the joiner must start a fresh
+# binary log seeded from the storage-engine checkpoint (it no longer ships or
+# moves the donor's binary log into place), and it must do so correctly when
+# log_bin is relocated to a directory outside its datadir.
 #
-# Since MDEV-38147 the joiner no longer ships/moves the donor's binary log into
-# place - it starts a fresh binary log seeded from the storage-engine
-# checkpoint. The directory-creation that used to accompany the (now removed)
-# move was removed with it, and the server does not create the log-bin
-# directory itself. So when log_bin points outside the datadir (a freshly
-# provisioned joiner) or to a datadir subdirectory the SST cleanup wipes, the
-# directory is absent when mysqld reopens the binary log after SST and the
-# joiner aborts with "File '.../<log-bin>.index' not found (Errcode: 2)".
+# The log-bin directory itself is the operator's responsibility, exactly as
+# for datadir and the innodb directories: the server opens (and creates) its
+# binary log and index files there during startup - via mysql_file_open() with
+# O_CREAT, which creates the files but never their parent directory - so the
+# directory must already exist. If it does not, mysqld aborts with
+# "File '.../<log-bin>.index' not found (Errcode: 2)", the same as a standalone
+# server started with --log-bin pointing at a missing directory. This is not
+# something the SST does (it cannot: the abort happens during early startup,
+# before the state transfer runs).
 #
-# Here node_3 rejoins via a full mariabackup SST with log_bin relocated to a
-# directory that does not exist yet (outside its datadir). The SST script must
-# (re)create it so the joiner comes up and rejoins the cluster.
+# Two scenarios, each forcing a full mariabackup SST on node_3:
+#
+#  1) log-bin relocated OUTSIDE the datadir. The directory is the operator's
+#     responsibility (as above); the SST does not touch it. We provision it
+#     empty before starting node_3 and check a fresh binary log appears there.
+#
+#  2) log-bin in a SUBDIRECTORY of the datadir. Here the directory exists when
+#     mysqld first opens the index, but the SST datadir cleanup wipes it (it
+#     lives under the datadir) and the storage-engine backup does not restore
+#     it (binary logs are not part of the backup). The SST script must recreate
+#     it after the move so mysqld can open its fresh binary log. This is the
+#     case the directory-(re)creation in wsrep_sst_mariabackup.sh covers.
 #
 
 --source include/galera_cluster.inc
@@ -40,6 +52,10 @@ INSERT INTO t1 VALUES (1),(2),(3);
 --let $wait_condition = SELECT COUNT(*) = 3 FROM t1
 --source include/wait_condition.inc
 
+# =============================================================================
+# Scenario 1: log-bin relocated to a directory OUTSIDE the datadir.
+# =============================================================================
+
 #
 # Stop node_3 and purge its data directory so that rejoining forces a full
 # mariabackup SST.
@@ -57,17 +73,20 @@ INSERT INTO t1 VALUES (1),(2),(3);
 --remove_files_wildcard $MYSQLTEST_VARDIR/mysqld.3/data/mtr
 --remove_files_wildcard $MYSQLTEST_VARDIR/mysqld.3/data
 
-# A binary-log directory that does not exist yet, outside node_3's datadir.
+# Provision an empty binary-log directory, outside node_3's datadir, the way
+# an operator would before pointing --log-bin at it. Start from a clean slate
+# so no stale binary logs survive the datadir purge above.
 --let $binlog_reloc = $MYSQLTEST_VARDIR/mysqld.3/reloc_binlog
 --perl
-use File::Path qw(rmtree);
+use File::Path qw(rmtree make_path);
 rmtree("$ENV{MYSQLTEST_VARDIR}/mysqld.3/reloc_binlog");
+make_path("$ENV{MYSQLTEST_VARDIR}/mysqld.3/reloc_binlog");
 EOF
 
 #
-# Restart node_3 with the binary log relocated to the (missing) directory.
-# Do not block on it: it rejoins via a mariabackup SST which, with the fix,
-# creates the directory before mysqld reopens the binary log.
+# Restart node_3 with the binary log relocated to the (now existing) directory.
+# Do not block on it: it rejoins via a mariabackup SST and starts a fresh
+# binary log there.
 #
 --let $_expect_file_name= $MYSQLTEST_VARDIR/tmp/mysqld.3.expect
 --write_line "restart:--log-bin=$binlog_reloc/mdev-bin --log-bin-index=$binlog_reloc/mdev-bin.index" $_expect_file_name
@@ -84,10 +103,63 @@ EOF
 --disable_reconnect
 --source include/galera_wait_ready.inc
 
-# The joiner (re)created the relocated binlog directory and opened a fresh
-# binary log there.
+# The joiner opened a fresh binary log in the relocated directory.
 --file_exists $binlog_reloc/mdev-bin.index
 --file_exists $binlog_reloc/mdev-bin.000001
+
+# The SST data made it across.
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS rows_on_joiner FROM t1;
+
+# =============================================================================
+# Scenario 2: log-bin in a SUBDIRECTORY of the datadir, wiped by SST cleanup.
+# =============================================================================
+
+#
+# Stop node_3 and purge its data directory again to force another full
+# mariabackup SST.
+#
+--connection node_3
+--source include/shutdown_mysqld.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+# A binary-log directory that is a subdirectory of the datadir. It exists when
+# node_3 first opens its binary log, but the SST datadir cleanup will wipe it
+# and the SST script must recreate it.
+--let $binlog_sub = $MYSQLTEST_VARDIR/mysqld.3/data/binlog_sub
+--perl
+use File::Path qw(rmtree make_path);
+rmtree("$ENV{MYSQLTEST_VARDIR}/mysqld.3/data");
+make_path("$ENV{MYSQLTEST_VARDIR}/mysqld.3/data/binlog_sub");
+EOF
+
+#
+# Restart node_3 with the binary log in the datadir subdirectory. Do not block
+# on it: it rejoins via a mariabackup SST which recreates the wiped directory
+# before mysqld opens its fresh binary log.
+#
+--let $_expect_file_name= $MYSQLTEST_VARDIR/tmp/mysqld.3.expect
+--write_line "restart:--log-bin=$binlog_sub/mdev-bin --log-bin-index=$binlog_sub/mdev-bin.index" $_expect_file_name
+
+--let $wait_timeout = 60
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+# Re-establish the node_3 client connection (it was started without waiting).
+--connection node_3
+--enable_reconnect
+--source include/wait_until_connected_again.inc
+--disable_reconnect
+--source include/galera_wait_ready.inc
+
+# The SST recreated the wiped datadir subdirectory and the joiner opened a
+# fresh binary log there.
+--file_exists $binlog_sub/mdev-bin.index
+--file_exists $binlog_sub/mdev-bin.000001
 
 # The SST data made it across.
 --let $wait_condition = SELECT COUNT(*) = 3 FROM t1

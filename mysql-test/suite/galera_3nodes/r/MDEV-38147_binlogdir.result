@@ -14,6 +14,12 @@ connection node_3;
 SELECT COUNT(*) AS rows_on_joiner FROM t1;
 rows_on_joiner
 3
+connection node_3;
+connection node_1;
+connection node_3;
+SELECT COUNT(*) AS rows_on_joiner FROM t1;
+rows_on_joiner
+3
 connection node_1;
 DROP TABLE t1;
 disconnect node_2;
