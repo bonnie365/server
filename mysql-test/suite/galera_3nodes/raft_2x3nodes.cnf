@@ -112,6 +112,8 @@ loose-raft-sst-listen-port=@mysqld.6.#ist_port
 
 [sst]
 sst-log-archive-dir=@ENV.MYSQLTEST_VARDIR/log
+# SSL mode is disabled for SST unless tests specifically enable it.
+ssl-mode=DISABLED
 
 [ENV]
 NODE_MYPORT_1= @mysqld.1.port
