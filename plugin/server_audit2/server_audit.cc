@@ -1301,7 +1301,7 @@ static int start_logging(MYSQL_THD thd)
   }
   else if (output_type == OUTPUT_SYSLOG)
   {
-    openlog(syslog_ident, LOG_NOWAIT, syslog_facility_codes[syslog_facility]);
+    openlog(syslog_ident_ptr, LOG_NOWAIT, syslog_facility_codes[syslog_facility]);
     error_header();
     fprintf(stderr, "logging started to the syslog.\n");
     strncpy(current_log_buf, "[SYSLOG]", sizeof(current_log_buf)-1);
