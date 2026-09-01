@@ -237,10 +237,49 @@ int Wsrep_high_priority_service::next_fragment(const wsrep::ws_meta& ws_meta)
   DBUG_RETURN(m_thd->wsrep_cs().next_fragment(ws_meta));
 }
 
+#ifdef ENABLED_DEBUG_SYNC
+/*
+  Debug hook for testing the LOCK_wsrep_server_state -> THD::LOCK_thd_data
+  mutex order.
+
+  wsrep::server_state::convert_streaming_client_to_applier() calls
+  adopt_transaction() with LOCK_wsrep_server_state held, and the error
+  branch of Wsrep_high_priority_service::adopt_transaction()
+  (wsrep_cs().before_rollback()) as well as after_apply(), store_globals()
+  and release_high_priority_service() in the same server state critical
+  section all acquire THD::LOCK_thd_data. Take LOCK_thd_data here so that
+  both mutexes are held while the test parks this thread.
+*/
+void Wsrep_high_priority_service::debug_sync_hold_thd_data()
+{
+  DBUG_EXECUTE_IF("wsrep_server_state_then_thd_data",
+                  {
+                    /* The sync point must run in the context of the thread
+                       which is doing the conversion, m_thd is the freshly
+                       created streaming applier THD. */
+                    THD *cur_thd= current_thd;
+		    if (cur_thd != m_thd)
+		    {
+                      mysql_mutex_lock(&m_thd->LOCK_thd_data);
+                      const char act[]=
+                        "now "
+                        "SIGNAL wsrep_server_state_then_thd_data_reached "
+                        "WAIT_FOR wsrep_server_state_then_thd_data_continue";
+                      DBUG_ASSERT(!debug_sync_set_action(cur_thd,
+                                                       STRING_WITH_LEN(act)));
+                      mysql_mutex_unlock(&m_thd->LOCK_thd_data);
+		    }
+                  };);
+}
+#endif /* ENABLED_DEBUG_SYNC */
+
 int Wsrep_high_priority_service::adopt_transaction(
   const wsrep::transaction& transaction)
 {
   DBUG_ENTER(" Wsrep_high_priority_service::adopt_transaction");
+#ifdef ENABLED_DEBUG_SYNC
+  debug_sync_hold_thd_data();
+#endif
   /* Adopt transaction first to set up transaction meta data for
      trans begin. If trans_begin() fails for some reason, roll back
      the wsrep transaction before return. */

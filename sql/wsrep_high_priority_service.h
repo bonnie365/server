@@ -58,6 +58,12 @@ public:
   void debug_crash(const char*) override;
   THD *thd() const { return m_thd; }
 protected:
+#ifdef ENABLED_DEBUG_SYNC
+  /* Debug hook used by adopt_transaction() implementations to exercise
+     the LOCK_wsrep_server_state -> THD::LOCK_thd_data mutex order.
+     See Wsrep_high_priority_service::adopt_transaction(). */
+  void debug_sync_hold_thd_data();
+#endif
   friend Wsrep_server_service;
   THD* m_thd;
   /* Keep pointer to real applier thread, needed to get wait_for_commit_ptr
@@ -151,6 +157,9 @@ public:
   int adopt_transaction(const wsrep::transaction& transaction) override
   {
     DBUG_ENTER("Wsrep_prepared_applier_service::adopt_transaction");
+#ifdef ENABLED_DEBUG_SYNC
+    debug_sync_hold_thd_data();
+#endif
     m_thd->wsrep_cs().adopt_transaction(transaction);
     int ret= wsrep_trans_xa_attach(m_thd, &m_xid);
     DBUG_RETURN(ret);

@@ -1,0 +1,152 @@
+#
+# LOCK_thd_data / LOCK_wsrep_server_state mutex order, built on top of
+# galera_xa_simple.
+#
+# The required order is LOCK_wsrep_server_state -> THD::LOCK_thd_data. It is
+# used for example by
+# wsrep::server_state::convert_streaming_client_to_applier(), which holds
+# LOCK_wsrep_server_state over adopt_transaction(), after_apply(),
+# store_globals() and release_high_priority_service(), all of which take
+# THD::LOCK_thd_data.
+#
+# wsrep::transaction::commit_or_rollback_by_xid(), reached by XA COMMIT of
+# an xid owned by a streaming applier, used to take the two mutexes in the
+# opposite order: it held the client state mutex (== THD::LOCK_thd_data)
+# over server_state::find_streaming_applier(), which takes
+# LOCK_wsrep_server_state. The lookup is now done before the client state
+# is locked.
+#
+# The test runs both critical sections at the same time:
+#   - node_1a is parked inside commit_or_rollback_by_xid() holding
+#     THD::LOCK_thd_data,
+#   - the disconnecting trx2 is parked inside
+#     convert_streaming_client_to_applier() holding both
+#     LOCK_wsrep_server_state and THD::LOCK_thd_data.
+# With the lookup done under the client state mutex this is a deadlock:
+# node_1a waits for LOCK_wsrep_server_state while holding
+# THD::LOCK_thd_data, which the other side needs.
+#
+
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+--source include/have_debug.inc
+--source include/have_debug_sync.inc
+
+--connection node_1
+CREATE TABLE t1 (f1 INTEGER PRIMARY KEY) Engine=InnoDB;
+
+# Control connection. It must not touch INFORMATION_SCHEMA.PROCESSLIST while
+# the other connections are parked, as that would block on their
+# LOCK_thd_data.
+--connect node_ctrl, 127.0.0.1, root, , test, $NODE_MYPORT_1
+--connection node_ctrl
+SET SESSION wsrep_sync_wait = 0;
+
+--connect node_1a, 127.0.0.1, root, , test, $NODE_MYPORT_1
+--connection node_1a
+SET SESSION wsrep_sync_wait = 0;
+
+
+#
+# trx1: prepared XA which becomes a streaming applier when the client goes
+#       away. node_1a terminates it later with XA COMMIT.
+#
+--connect trx1, 127.0.0.1, root, , test, $NODE_MYPORT_1
+--connection trx1
+--let $trx1_id = `SELECT CONNECTION_ID()`
+XA START 'trx1';
+INSERT INTO t1 VALUES (1);
+XA END 'trx1';
+XA PREPARE 'trx1';
+--disconnect trx1
+
+# Wait until trx1 is really gone, i.e. xa_detach() has completed and the
+# streaming applier for 'trx1' exists.
+--connection node_ctrl
+--let $wait_condition = SELECT COUNT(*) = 0 FROM INFORMATION_SCHEMA.PROCESSLIST WHERE ID = $trx1_id
+--source include/wait_condition.inc
+
+
+#
+# trx2: second prepared XA. Its detach is what will hold
+#       LOCK_wsrep_server_state later on.
+#
+--connect trx2, 127.0.0.1, root, , test, $NODE_MYPORT_1
+--connection trx2
+XA START 'trx2';
+INSERT INTO t1 VALUES (2);
+XA END 'trx2';
+XA PREPARE 'trx2';
+
+
+#
+# Step 1: node_1a enters commit_or_rollback_by_xid(), looks up the streaming
+#         applier and takes THD::LOCK_thd_data. It is parked holding the
+#         client state mutex only.
+#
+--connection node_1a
+SET DEBUG_SYNC = 'wsrep_commit_or_rollback_by_xid_client_locked SIGNAL thd_data_locked WAIT_FOR thd_data_locked_continue';
+--send XA COMMIT 'trx1'
+
+--connection node_ctrl
+SET DEBUG_SYNC = 'now WAIT_FOR thd_data_locked';
+--echo # node_1a holds THD::LOCK_thd_data
+
+
+#
+# Step 2: disconnect trx2. Its xa_detach() takes LOCK_wsrep_server_state and
+#         then LOCK_thd_data, and parks holding both.
+#
+SET GLOBAL debug_dbug = '+d,wsrep_server_state_then_thd_data';
+
+--disconnect trx2
+
+--connection node_ctrl
+SET DEBUG_SYNC = 'now WAIT_FOR wsrep_server_state_then_thd_data_reached';
+SET GLOBAL debug_dbug = '';
+--echo # trx2 holds LOCK_wsrep_server_state and THD::LOCK_thd_data
+
+
+#
+# Step 3: let node_1a continue. It must not ask for LOCK_wsrep_server_state
+#         while holding THD::LOCK_thd_data.
+#
+SET DEBUG_SYNC = 'now SIGNAL thd_data_locked_continue';
+
+# Give node_1a a chance to run into the server state critical section.
+--sleep 1
+
+
+#
+# Step 4: release trx2.
+#
+SET DEBUG_SYNC = 'now SIGNAL wsrep_server_state_then_thd_data_continue';
+
+--connection node_1a
+--reap
+
+
+#
+# Cleanup
+#
+--connection node_1
+XA ROLLBACK 'trx2';
+
+--echo expect 1
+SELECT * FROM t1;
+SELECT COUNT(*) AS `expect 0` FROM mysql.wsrep_streaming_log;
+
+--connection node_2
+--echo expect 1
+SELECT * FROM t1;
+
+--connection node_1
+DROP TABLE t1;
+
+--connection node_ctrl
+SET GLOBAL debug_dbug = '';
+SET DEBUG_SYNC = 'RESET';
+
+--disconnect node_1a
+--disconnect node_ctrl
+--connection node_1

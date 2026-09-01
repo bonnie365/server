@@ -1,0 +1,61 @@
+connection node_2;
+connection node_1;
+connection node_1;
+CREATE TABLE t1 (f1 INTEGER PRIMARY KEY) Engine=InnoDB;
+connect node_ctrl, 127.0.0.1, root, , test, $NODE_MYPORT_1;
+connection node_ctrl;
+SET SESSION wsrep_sync_wait = 0;
+connect node_1a, 127.0.0.1, root, , test, $NODE_MYPORT_1;
+connection node_1a;
+SET SESSION wsrep_sync_wait = 0;
+connect trx1, 127.0.0.1, root, , test, $NODE_MYPORT_1;
+connection trx1;
+XA START 'trx1';
+INSERT INTO t1 VALUES (1);
+XA END 'trx1';
+XA PREPARE 'trx1';
+disconnect trx1;
+connection node_ctrl;
+connect trx2, 127.0.0.1, root, , test, $NODE_MYPORT_1;
+connection trx2;
+XA START 'trx2';
+INSERT INTO t1 VALUES (2);
+XA END 'trx2';
+XA PREPARE 'trx2';
+connection node_1a;
+SET DEBUG_SYNC = 'wsrep_commit_or_rollback_by_xid_client_locked SIGNAL thd_data_locked WAIT_FOR thd_data_locked_continue';
+XA COMMIT 'trx1';
+connection node_ctrl;
+SET DEBUG_SYNC = 'now WAIT_FOR thd_data_locked';
+# node_1a holds THD::LOCK_thd_data
+SET GLOBAL debug_dbug = '+d,wsrep_server_state_then_thd_data';
+disconnect trx2;
+connection node_ctrl;
+SET DEBUG_SYNC = 'now WAIT_FOR wsrep_server_state_then_thd_data_reached';
+SET GLOBAL debug_dbug = '';
+# trx2 holds LOCK_wsrep_server_state and THD::LOCK_thd_data
+SET DEBUG_SYNC = 'now SIGNAL thd_data_locked_continue';
+SET DEBUG_SYNC = 'now SIGNAL wsrep_server_state_then_thd_data_continue';
+connection node_1a;
+connection node_1;
+XA ROLLBACK 'trx2';
+expect 1
+SELECT * FROM t1;
+f1
+1
+SELECT COUNT(*) AS `expect 0` FROM mysql.wsrep_streaming_log;
+expect 0
+0
+connection node_2;
+expect 1
+SELECT * FROM t1;
+f1
+1
+connection node_1;
+DROP TABLE t1;
+connection node_ctrl;
+SET GLOBAL debug_dbug = '';
+SET DEBUG_SYNC = 'RESET';
+disconnect node_1a;
+disconnect node_ctrl;
+connection node_1;
