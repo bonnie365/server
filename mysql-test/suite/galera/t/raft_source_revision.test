@@ -1,0 +1,14 @@
+# Raft_source_revision reports the vendored craft library's git commit.
+#
+# STEPS:
+#   - check Raft_source_revision looks like a git SHA, or "unknown" when
+#     the build environment has no git metadata
+#   - check it cannot be set
+
+--source include/have_raft_plugin.inc
+--source include/galera_cluster.inc
+
+--connection node_1
+SELECT VARIABLE_VALUE REGEXP '^(unknown|[0-9a-f]{40})$' AS raft_source_revision_is_valid FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'RAFT_SOURCE_REVISION';
+--error ER_UNKNOWN_SYSTEM_VARIABLE
+SET GLOBAL raft_source_revision = 'abcdefgh';

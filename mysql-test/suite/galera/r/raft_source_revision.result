@@ -1,0 +1,8 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SELECT VARIABLE_VALUE REGEXP '^(unknown|[0-9a-f]{40})$' AS raft_source_revision_is_valid FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'RAFT_SOURCE_REVISION';
+raft_source_revision_is_valid
+1
+SET GLOBAL raft_source_revision = 'abcdefgh';
+ERROR HY000: Unknown system variable 'raft_source_revision'
