@@ -12,7 +12,7 @@ wsrep-provider=@ENV.WSREP_PROVIDER
 # enforce read-committed characteristics across the cluster
 # wsrep-causal-reads=ON
 wsrep-sync-wait=15
-loose-raft-follower-timeout=10000
+loose-raft-election-timeout=10000
 loose-raft-bind-address=127.0.0.1
 
 [mysqld.1]
