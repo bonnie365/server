@@ -2874,13 +2874,19 @@ Wsrep_provider_raft::causal_read(
 
     if (m_raft->sync_wait(handler))
     {
+      /* Context didn't reach execution stage in service thread, so
+         the reference reserved for the handler will never be
+         released by it. Release it here, ctx_deleter releases the
+         last reference and the context gets deleted. */
+      ctx->unref();
       DBUG_RETURN(
           std::make_pair(wsrep::gtid::undefined(), error_connection_failed));
     }
 
-    /* Note that wait_ready() deletes the ctx object automatically if the
-       reference count drops to zero. Do not try to access ctx after this
-       call. */
+    /* Note that wait_ready() does not release our reference to ctx.
+       The ctx_deleter guard holds it until the end of this iteration,
+       so ctx stays valid below even if the handler has run
+       concurrently and dropped its own reference. */
     const auto gtid= ctx->wait_ready(current_thd, remaining);
     if (!gtid.is_undefined())
     {
