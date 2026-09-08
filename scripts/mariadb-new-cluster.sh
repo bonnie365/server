@@ -10,22 +10,28 @@ if [ "${1}" = "-h" ] || [ "${1}" = "--help" ]; then
 
 Usage: ${0}
 
-    The script mariadb-new-cluster is used to bootstrap new Raft Cluster,
-    when all the nodes are down. Run mariadb_new_cluster on the first node only.
+    The script mariadb-new-cluster is used to bootstrap new Advanced Cluster,
+    when all the nodes are down. Run mariadb-new-cluster on the first node only.
     On the remaining nodes simply run 'systemctl start @DAEMON_NAME@'.
 
-    For more information on Raft Cluster configuration and usage see:
+    For more information on Advanced Cluster configuration and usage see:
     https://mariadb.com/docs/release-notes/advanced-cluster/mariadb-advanced-cluster-quickstart-guide
 
 EOF
     exit 0
 fi
 
-echo _WSREP_NEW_CLUSTER='--wsrep-new-cluster' > "@INSTALL_RUNDATADIR@/wsrep-new-cluster" && \
+# INSTALL_RUNDIR, not the socket directory - the latter is writable by
+# mariadbd, which could then inject arbitrary variables into the service
+# environment. Removing the file here and not in the service file,
+# because that runs as mysql and cannot unlink in /run.
+new_cluster=@INSTALL_RUNDIR@/mariadb-wsrep-new-cluster
+trap 'rm -f "$new_cluster"' EXIT
+trap 'exit 1' HUP INT TERM
+
+echo _WSREP_NEW_CLUSTER='--wsrep-new-cluster' > "$new_cluster" && \
     systemctl restart mariadb.service
 
 extcode=$?
-
-rm -f "@INSTALL_RUNDATADIR@/wsrep-new-cluster"
 
 exit $extcode
