@@ -175,12 +175,17 @@ COMMIT;
 DROP TABLE t1;
 
 # Test with TIMESTAMP
+# pin the time zone: the key is the raw stored epoch, which otherwise
+# depends on the host's default time zone at INSERT time
+SET @old_time_zone = @@session.time_zone;
+SET time_zone = '+00:00';
 CREATE TABLE t1 (f1 TIMESTAMP PRIMARY KEY, f2 TIMESTAMP) ENGINE=InnoDB;
 START TRANSACTION;
 INSERT INTO t1 VALUES ('2024-01-01 12:00:00', '2024-01-01 13:00:00');
 SELECT KEY_STRING, KEY_TYPE FROM INFORMATION_SCHEMA.WSREP_CERT_KEYS;
 COMMIT;
 DROP TABLE t1;
+SET time_zone = @old_time_zone;
 
 # Test with BINARY
 CREATE TABLE t1 (f1 BINARY(10) PRIMARY KEY, f2 BINARY(10)) ENGINE=InnoDB;

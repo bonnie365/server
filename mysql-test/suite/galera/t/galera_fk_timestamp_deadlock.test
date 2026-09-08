@@ -1,0 +1,73 @@
+# MENT-2879 Galera appliers deadlock on a foreign key referencing a TIMESTAMP column
+# STEPS:
+#  - create parent/child tables keyed on a TIMESTAMP column
+#  - park the first applier (node_2) on entry to the apply monitor,
+#    before it applies the child INSERT and its FK check locks the
+#    parent row
+#  - replicate the child INSERT, then the parent UPDATE, from node_1
+#  - verify the second applier (parent UPDATE) has to wait behind the
+#    first (child INSERT) instead of running in parallel and
+#    colliding on the parent row's lock
+
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+--source include/galera_have_debug_sync.inc
+
+--connection node_1
+CREATE TABLE p (id TIMESTAMP NOT NULL PRIMARY KEY, v INT) ENGINE=InnoDB;
+CREATE TABLE c (id INT AUTO_INCREMENT PRIMARY KEY, p_id TIMESTAMP NOT NULL, KEY k (p_id), FOREIGN KEY (p_id) REFERENCES p (id)) ENGINE=InnoDB;
+INSERT INTO p VALUES ('2026-09-03 14:00:00', 0);
+
+--connection node_2
+SET SESSION wsrep_sync_wait = 0;
+--let $wait_condition = SELECT COUNT(*) = 1 FROM p
+--source include/wait_condition.inc
+
+# Two appliers, so the two write sets below CAN run in parallel if
+# certification fails to make them depend on each other.
+SET GLOBAL wsrep_slave_threads = 2;
+
+# Park the first applier on entry to the apply monitor, before the
+# child INSERT's FK check locks the parent row.
+--let $galera_sync_point = apply_monitor_slave_enter_sync
+--source include/galera_set_sync_point.inc
+
+--connection node_1
+INSERT INTO c (p_id) VALUES ('2026-09-03 14:00:00');
+
+--connection node_2
+--let $galera_sync_point = apply_monitor_slave_enter_sync
+--source include/galera_wait_sync_point.inc
+
+# The second applier must run into the real dependency now.
+--source include/galera_clear_sync_point.inc
+
+--let $apply_waits = `SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_apply_waits'`
+
+--connection node_1
+UPDATE p SET v = v + 1 WHERE id = '2026-09-03 14:00:00';
+
+--connection node_2
+# Wait until the second applier has blocked in the apply monitor
+# instead of applying the UPDATE in parallel with the parked INSERT.
+--let $wait_condition = SELECT (SELECT VARIABLE_VALUE FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_apply_waits') > $apply_waits
+--source include/wait_condition.inc
+SELECT COUNT(*) = 0 AS no_row_modified_in_parallel FROM INFORMATION_SCHEMA.INNODB_TRX WHERE trx_rows_modified > 0;
+
+# Release the child INSERT.
+--let $galera_sync_point = apply_monitor_slave_enter_sync
+--source include/galera_signal_sync_point.inc
+
+--let $wait_condition = SELECT COUNT(*) = 1 FROM c
+--source include/wait_condition.inc
+--let $wait_condition = SELECT v = 1 FROM p
+--source include/wait_condition.inc
+
+SELECT v FROM p;
+SELECT COUNT(*) FROM c;
+
+SET GLOBAL wsrep_slave_threads = DEFAULT;
+SET SESSION wsrep_sync_wait = DEFAULT;
+
+--connection node_1
+DROP TABLE c, p;
