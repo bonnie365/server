@@ -60,6 +60,9 @@ uint raft_max_candidate_timeout= 1500;
 uint raft_eviction_timeout= 15000;
 uint raft_liveness_timeout= 20000;
 uint raft_max_reconnect_attempts= 5;
+// Poll interval (seconds) for detecting master-key rotation; see
+// raft_encryption.cc. Declared extern in raft_encryption.h.
+unsigned int raft_key_rotation_check_interval= 60;
 int raft_leadership_priority= 0;
 ulonglong raft_event_store_file_size= 128ULL * 1024 * 1024;
 ulonglong raft_event_store_max_memory= 32ULL * 1024 * 1024;
@@ -309,6 +312,13 @@ MYSQL_SYSVAR_UINT(
     "non-primary state",
     NULL, NULL, 5, 1, UINT_MAX, 0);
 
+MYSQL_SYSVAR_UINT(
+    key_rotation_check_interval, raft_key_rotation_check_interval, 0,
+    "Interval in seconds at which the plugin checks for binary-log master-key "
+    "rotation and pushes an updated key to the Raft server. Effective only "
+    "when encrypt_binlog is enabled",
+    NULL, NULL, 60, 1, UINT_MAX, 0);
+
 /* TLS/SSL configuration, defined in raft_tls_stream.cc */
 
 static const char *raft_have_ssl_names[]=
@@ -451,6 +461,7 @@ static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(eviction_timeout),
     MYSQL_SYSVAR(liveness_timeout),
     MYSQL_SYSVAR(max_reconnect_attempts),
+    MYSQL_SYSVAR(key_rotation_check_interval),
     MYSQL_SYSVAR(leadership_priority),
     /* Note: If more SSL parametes are added, don't forget to update
      * scan_raft_ssl_opts() in wsrep_sst.cc */
@@ -784,11 +795,20 @@ int raft_init(void *)
     raft_server_stop_process();
     return 1;
   }
+  // Start polling for master-key rotation so the current key stays pushed to
+  // the Raft server at runtime (no-op unless encrypt_binlog is enabled).
+  if (!raft_start_key_rotation_poll()) {
+    raft_server_stop_process();
+    return 1;
+  }
   return 0;
 }
 
 int raft_deinit(void *p)
 {
+  // Stop the poll before the Raft server process so it does not push to a
+  // stopped server.
+  raft_stop_key_rotation_poll();
   raft_server_stop_process();
   return 0;
 }

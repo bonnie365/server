@@ -103,11 +103,6 @@ struct ServerManagerStartParams
   unsigned int ssl_verbose;
   std::string log_durability;
   craft::SegmentId segment_id;
-
-  // Data-at-rest encryption for Raft event logs. When true, the server creates
-  // new logfiles encrypted under the current master key; the caller must have
-  // pushed at least one master key via SET_ENCRYPTION_KEY before BOOTSTRAP/START.
-  bool encryption_enable{false};
 };
 
 /**
@@ -204,6 +199,17 @@ public:
    */
   static int set_encryption_key_command(long long key_id, long long key_version,
                                         const std::string &hex_key);
+
+  /**
+   * Turn encryption of newly created Raft logfiles on or off at runtime.
+   * Sends SET_ENCRYPTION_ENABLE. Independent of key material: enabling
+   * requires a master key to already have been pushed via
+   * SET_ENCRYPTION_KEY (the server rejects it otherwise), while disabling is
+   * always accepted. Already-encrypted files and pushed keys are unaffected
+   * either way -- this only changes the policy for files created from now on.
+   * @return 0 on success, error code on failure.
+   */
+  static int set_encryption_enable_command(bool enable);
 
   /**
    * Get the server status as JSON string

@@ -1,0 +1,11 @@
+!include ../galera_2nodes.cnf
+
+# node_1 encrypts its Raft logs (encrypt-binlog) with a rotatable key-management
+# plugin (debug_key_management), so the master key version can be bumped at
+# runtime. Note there is deliberately NO log-bin: rotation must be picked up by
+# the plugin's poll even when the binary log is disabled. A short poll interval
+# keeps the test fast.
+[mysqld.1]
+encrypt-binlog= 1
+plugin-load-add= @ENV.DEBUG_KEY_MANAGEMENT_SO
+loose-raft-key-rotation-check-interval= 1

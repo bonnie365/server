@@ -22,7 +22,6 @@
 #include "raft_service.h"
 #include "raft_helpers.h"
 #include "raft_logger.h"
-#include "raft_encryption.h"
 #include "raft_server_manager.h"
 #include "raft_state.h"
 #include "raft_tls_stream.h"
@@ -899,7 +898,6 @@ ServerManagerStartParams Raft_replication_service::make_start_params(const std::
       raft_ssl_verbose,
       raft_log_durability[raft_log_durability_names],
       m_own_segment_id,
-      raft_binlog_encryption_enabled,
   };
 }
 

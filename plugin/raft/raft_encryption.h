@@ -20,9 +20,11 @@
  * After mariadb-raft-server has started, query it for the master keys
  * referenced by existing logfiles (GET_ENCRYPTION_KEYS), resolve each one
  * via the MariaDB encryption plugin, and push the resolved keys back
- * (SET_ENCRYPTION_KEY). If encrypt_binlog is ON, additionally push the
- * latest version of the system data key so newly created logfiles are
- * encrypted under it.
+ * (SET_ENCRYPTION_KEY). If encrypt_binlog is ON and a usable system data key
+ * is currently available, additionally push its latest version and send
+ * SET_ENCRYPTION_ENABLE(true) so newly created logfiles are encrypted under
+ * it; otherwise sends SET_ENCRYPTION_ENABLE(false) so new logfiles are
+ * created in the clear until the key-rotation poll finds a usable key.
  *
  * Must be called after raft_server_start_process() and before BOOTSTRAP/START
  * is sent. See plugin/raft/DATA-AT-REST_ENCRYPTION.md (Sections 4.2 and 4.3).
@@ -49,10 +51,42 @@ bool raft_setup_encryption_keys();
 int raft_set_encryption_key(unsigned int key_id, unsigned int key_version);
 
 /**
- * True iff binlog encryption is enabled at the MariaDB level. Read once at
- * plugin init and exposed for raft_service.cc::make_start_params() so that
- * raft_lib does not need to include <mysqld.h>.
+ * Start / stop the background thread that polls for master-key rotation and
+ * pushes an updated key to the Raft server, enabling encryption of new
+ * logfiles (SET_ENCRYPTION_ENABLE(true)) the first time a usable key shows up
+ * (see raft_encryption.cc). Start is a no-op unless encrypt_binlog is
+ * enabled -- but runs regardless of whether a usable key is available yet, so
+ * a key that starts out unavailable (ENCRYPTION_KEY_NOT_ENCRYPTED) can still
+ * be picked up once it becomes usable. Both are safe to call once each and
+ * idempotent. Start after raft_setup_encryption_keys(); stop before the Raft
+ * server process is stopped.
+ *
+ * raft_start_key_rotation_poll() returns false if the poll thread could not
+ * be created (std::thread's constructor throwing under e.g. resource
+ * exhaustion is caught rather than left to propagate out of a plugin
+ * callback); the caller must treat this as a fatal startup failure, the same
+ * as a false return from raft_setup_encryption_keys().
  */
-extern bool raft_binlog_encryption_enabled;
+bool raft_start_key_rotation_poll();
+void raft_stop_key_rotation_poll();
+
+/**
+ * True iff binlog encryption is configured ON at the MariaDB level
+ * (encrypt_binlog != 0), regardless of whether a usable master key is
+ * currently available. Set once by raft_setup_encryption_keys() and read by
+ * raft_start_key_rotation_poll() to decide whether the poll thread should run
+ * at all -- it must keep polling even while the key is temporarily
+ * unavailable (ENCRYPTION_KEY_NOT_ENCRYPTED), so this is deliberately NOT the
+ * same thing as "the Raft server is currently encrypting new files", which is
+ * tracked server-side and toggled via SET_ENCRYPTION_ENABLE.
+ */
+extern bool raft_encryption_configured;
+
+/**
+ * Interval (seconds) at which the key-rotation poll checks for a new master-key
+ * version. Backed by the raft_key_rotation_check_interval system variable
+ * (defined in raft.cc).
+ */
+extern unsigned int raft_key_rotation_check_interval;
 
 #endif // RAFT_ENCRYPTION_H

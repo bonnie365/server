@@ -253,6 +253,15 @@ disconnected state.
 - **Default:** `5`
 - **Range:** `1` to `4294967295`
 
+### `raft_key_rotation_check_interval`
+
+Interval in seconds at which the plugin checks for binary-log master-key
+rotation and pushes an updated key to the Raft server. Effective only
+when encrypt_binlog is enabled.
+
+- **Default:** `60`
+- **Range:** `1` to `4294967295`
+
 ### `raft_have_ssl`
 
 Indicates whether SSL/TLS is enabled for cluster communication.

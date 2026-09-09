@@ -801,14 +801,15 @@ int Raft_replication_server_manager::set_encryption_key_command(
   }
 
   std::string response= read_from_process();
+  if (!response.empty() && response.back() == '\n')
+    response.pop_back();
   if (response.empty())
   {
     raft::log_warn() << "No response for SET_ENCRYPTION_KEY";
     return ENODATA;
   }
 
-  if (response.compare(0, 3, "OK:") == 0 ||
-      response.compare(0, 2, "OK") == 0)
+  if (response.compare(0, 2, "OK") == 0)
   {
     raft::log_info() << "Pushed encryption key (key_id=" << key_id
                      << ", key_version=" << key_version << ")";
@@ -817,6 +818,48 @@ int Raft_replication_server_manager::set_encryption_key_command(
 
   raft::log_warn() << "SET_ENCRYPTION_KEY (key_id=" << key_id
                    << ", key_version=" << key_version
+                   << ") returned: " << response;
+  return EINVAL;
+}
+
+int Raft_replication_server_manager::set_encryption_enable_command(bool enable)
+{
+  operation_monitor.enter();
+  SCOPE_EXIT([] { operation_monitor.leave(); });
+
+  if (!is_process_running())
+  {
+    raft::log_warn() << "Cannot set encryption enable: Raft server process "
+                        "not running";
+    return ENOTCONN;
+  }
+
+  std::string command_str= "SET_ENCRYPTION_ENABLE enable=";
+  command_str+= enable ? "1" : "0";
+  command_str+= "\n";
+
+  if (!write_to_process(command_str))
+  {
+    raft::log_warn() << "Failed to write SET_ENCRYPTION_ENABLE command";
+    return EPIPE;
+  }
+
+  std::string response= read_from_process();
+  if (!response.empty() && response.back() == '\n')
+    response.pop_back();
+  if (response.empty())
+  {
+    raft::log_warn() << "No response for SET_ENCRYPTION_ENABLE";
+    return ENODATA;
+  }
+
+  if (response.compare(0, 2, "OK") == 0)
+  {
+    raft::log_info() << "Set encryption enable=" << (enable ? "true" : "false");
+    return 0;
+  }
+
+  raft::log_warn() << "SET_ENCRYPTION_ENABLE (enable=" << (enable ? 1 : 0)
                    << ") returned: " << response;
   return EINVAL;
 }
@@ -1410,7 +1453,6 @@ std::string Raft_replication_server_manager::serialize_start_params(
   oss << " ssl_verify_depth=" << params.ssl_verify_depth;
   oss << " ssl_verbose=" << params.ssl_verbose;
   oss << " raft_log_durability=" << params.log_durability;
-  oss << " encryption_enable=" << params.encryption_enable;
   oss << " cluster_addresses=";
   for (size_t i= 0; i < params.cluster_addresses.size(); ++i)
   {
@@ -1580,15 +1622,12 @@ bool Raft_replication_server_manager::write_to_process_secure(
     size_t off= 0;
     while (off < data.size())
     {
-      // basic_pipe::write() retries EINTR internally and returns the number of
-      // bytes written, which may be short; loop until all bytes are consumed.
+      // basic_pipe::write() retries EINTR internally and either returns a
+      // (possibly short) positive count or throws -- it never returns <= 0
+      // for a non-empty request, so just loop until all bytes are consumed;
+      // a real failure surfaces as an exception, caught below.
       auto n= pipe.write(data.data() + off,
                          static_cast<int>(data.size() - off));
-      if (n <= 0)
-      {
-        raft::log_warn() << "Short/failed write to stdin pipe";
-        return false;
-      }
       off+= static_cast<size_t>(n);
     }
     return true;
