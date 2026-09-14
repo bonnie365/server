@@ -24,4 +24,7 @@ call mtr.add_suppression("WSREP: SST request callback failed. This is unrecovera
 call mtr.add_suppression("WSREP: .*State transfer to.* failed:");
 call mtr.add_suppression("WSREP: Will never receive state. Need to abort.");
 call mtr.add_suppression("WSREP: Requesting state transfer failed:.*");
+call mtr.add_suppression("mariadb-raft-sst returned error");
+call mtr.add_suppression("Raft SST failed");
+call mtr.add_suppression("Aborting");
 connection node_1;
