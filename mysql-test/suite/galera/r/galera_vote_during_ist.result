@@ -120,3 +120,5 @@ CALL mtr.add_suppression("Inconsistency detected: Failed on preordered");
 CALL mtr.add_suppression("Failed to apply write set");
 CALL mtr.add_suppression("Sending JOIN failed: -103");
 CALL mtr.add_suppression("Failed to JOIN the cluster after SST");
+CALL mtr.add_suppression("RAFT: Inconsistent with group");
+CALL mtr.add_suppression("is inconsistent with the group. Node failure");

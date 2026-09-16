@@ -7,8 +7,6 @@
 --source include/big_test.inc
 --source include/have_debug.inc
 --source include/have_debug_sync.inc
---let $raft_skip_reason = Test does not yet work with Raft Plugin
---source include/not_raft_plugin.inc
 
 # Make sure that the test is operating on the right version of galera library.
 --let $galera_version=26.4.19
@@ -109,22 +107,57 @@ CALL p1(130);
 --source include/wait_condition.inc
 
 --connection node_1
-# prepare to stop SST donor thread when it receives a request from starting node #4
-SET GLOBAL debug = "+d,sync.wsrep_sst_donor_after_donation";
+if (!$galera_have_raft)
+{
+  # prepare to stop SST donor thread when it receives a request from starting node #4
+  SET GLOBAL debug = "+d,sync.wsrep_sst_donor_after_donation";
+}
+
+if ($galera_have_raft)
+{
+  # Raft has no separate donor/SST phase to synchronize on here, so instead,
+  # arm process_primary_configuration on node_1. That will be proof that node_4
+  # has joined the cluster and we should expect it to bail out on inconsistency
+  # below.
+  #
+  # Disable wsrep_sync_wait for the duration, as raft_applied_event_memory.test
+  # and galera_ist_restart_joiner.test do around this same class of sync point.
+  # to avoid timeout.
+  SET SESSION wsrep_sync_wait = 0;
+  --let $galera_sync_point = process_primary_configuration
+  --source include/galera_set_sync_point.inc
+}
 
 --echo Restarting server 4
 # Need to use this form instead of start_mysqld.inc because the latter is blocking
 --exec echo "restart:$start_mysqld_params" > $node_4_expect_file_name
 
---echo Wait for server 1 to become a donor
-SET SESSION DEBUG_SYNC = "now WAIT_FOR sync.wsrep_sst_donor_after_donation_reached";
---echo Server 1 got SST request from server 4
-SET SESSION DEBUG_SYNC = "now SIGNAL signal.wsrep_sst_donor_after_donation_continue";
-SET GLOBAL debug = "";
-SET DEBUG_SYNC='RESET';
-#
-# After this point node #4 shall proceed to IST and bail out
-#
+if (!$galera_have_raft)
+{
+  --echo Wait for server 1 to become a donor
+  SET SESSION DEBUG_SYNC = "now WAIT_FOR sync.wsrep_sst_donor_after_donation_reached";
+  --echo Server 1 got SST request from server 4
+  SET SESSION DEBUG_SYNC = "now SIGNAL signal.wsrep_sst_donor_after_donation_continue";
+  SET GLOBAL debug = "";
+  SET DEBUG_SYNC='RESET';
+  #
+  # After this point node #4 shall proceed to IST and bail out
+  #
+}
+
+if ($galera_have_raft)
+{
+  --echo Wait for node #4 to rejoin the primary component
+  --let $wait_condition = SELECT VARIABLE_VALUE = 'process_primary_configuration' FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_debug_sync_waiters';
+  --source include/wait_condition.inc
+  --echo Node #4 rejoined, releasing it to proceed with IST and bail out
+  --source include/galera_clear_sync_point.inc
+  --source include/galera_signal_sync_point.inc
+  SET SESSION wsrep_sync_wait = 15;
+  #
+  # After this point node #4 shall proceed to replay the log and bail out
+  #
+}
 
 --echo Waiting for server 4 to leave the cluster
 --let $members = 3
@@ -202,5 +235,7 @@ CALL mtr.add_suppression("Inconsistency detected: Failed on preordered");
 CALL mtr.add_suppression("Failed to apply write set");
 CALL mtr.add_suppression("Sending JOIN failed: -103");
 CALL mtr.add_suppression("Failed to JOIN the cluster after SST");
+CALL mtr.add_suppression("RAFT: Inconsistent with group");
+CALL mtr.add_suppression("is inconsistent with the group. Node failure");
 
 --source ../include/auto_increment_offset_restore.inc

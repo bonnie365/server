@@ -1,0 +1,24 @@
+--- galera_vote_during_ist.result
++++ galera_vote_during_ist,raft.reject
+@@ -53,14 +53,14 @@
+ connection node_2;
+ connection node_3;
+ connection node_1;
+-SET GLOBAL debug = "+d,sync.wsrep_sst_donor_after_donation";
++SET SESSION wsrep_sync_wait = 0;
++SET GLOBAL wsrep_provider_options = 'dbug=d,process_primary_configuration';
+ Restarting server 4
+-Wait for server 1 to become a donor
+-SET SESSION DEBUG_SYNC = "now WAIT_FOR sync.wsrep_sst_donor_after_donation_reached";
+-Server 1 got SST request from server 4
+-SET SESSION DEBUG_SYNC = "now SIGNAL signal.wsrep_sst_donor_after_donation_continue";
+-SET GLOBAL debug = "";
+-SET DEBUG_SYNC='RESET';
++Wait for node #4 to rejoin the primary component
++Node #4 rejoined, releasing it to proceed with IST and bail out
++SET GLOBAL wsrep_provider_options = 'dbug=';
++SET GLOBAL wsrep_provider_options = 'signal=process_primary_configuration';
++SET SESSION wsrep_sync_wait = 15;
+ Waiting for server 4 to leave the cluster
+ connection node_2;
+ SET SESSION wsrep_on = ON;
