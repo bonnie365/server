@@ -120,6 +120,11 @@ ENDIF()
 ADD_LIBRARY(raft_tls_lib STATIC raft_tls_stream.cc)
 TARGET_LINK_LIBRARIES(raft_tls_lib craft_common craft_ssl_ctx)
 
+# Both static libraries are linked into the raft.so module, so they must be
+# position independent. WITH_PIC defaults to OFF for non-Debug builds.
+SET_TARGET_PROPERTIES(raft_lib raft_tls_lib
+  PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 #RAFT plugin
 MYSQL_ADD_PLUGIN(raft raft.cc
     MODULE_ONLY RECOMPILE_FOR_EMBEDDED
