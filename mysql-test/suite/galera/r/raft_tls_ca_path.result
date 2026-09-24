@@ -1,0 +1,26 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SHOW VARIABLES LIKE 'raft_ssl_ca';
+Variable_name	Value
+raft_ssl_ca	
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+#
+# The raft server took the CA from the directory, with no CA file
+# configured beside it.
+#
+include/assert_grep.inc [node 1 raft server loaded CAs from the directory alone]
+#
+# Nothing was rejected and nothing complained about the directory.
+#
+include/assert_grep.inc [node 1 says nothing about the CA directory]
+include/assert_grep.inc [node 2 says nothing about the CA directory]
+include/assert_grep.inc [node 1 rejected no peer certificate]
+include/assert_grep.inc [node 2 rejected no peer certificate]
+connection node_1;
+DROP TABLE t1;

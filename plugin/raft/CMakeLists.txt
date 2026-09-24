@@ -142,8 +142,21 @@ SET(RAFT_SOURCES
 ADD_LIBRARY(raft_lib STATIC ${RAFT_SOURCES})
 TARGET_LINK_LIBRARIES(raft_lib mraft_common craft_common)
 
+# craft_ssl_ctx names no TLS library of its own. It is defined before the
+# ADD_DEFINITIONS(${SSL_DEFINES}) above takes effect, so it gets the defines
+# per target. Without them wolfSSL's OpenSSL compatibility layer, which
+# craft_ssl_ctx is built on, compiles out.
+IF (POLICY CMP0079)
+  CMAKE_POLICY(SET CMP0079 NEW)
+ENDIF()
+TARGET_INCLUDE_DIRECTORIES(craft_ssl_ctx SYSTEM PUBLIC ${SSL_INCLUDE_DIRS})
+TARGET_LINK_LIBRARIES(craft_ssl_ctx PUBLIC ${SSL_LIBRARIES})
+IF (SSL_DEFINES)
+  TARGET_COMPILE_DEFINITIONS(craft_ssl_ctx PUBLIC ${SSL_DEFINES})
+ENDIF()
+
 ADD_LIBRARY(raft_tls_lib STATIC raft_tls_stream.cc)
-TARGET_LINK_LIBRARIES(raft_tls_lib craft_common)
+TARGET_LINK_LIBRARIES(raft_tls_lib craft_common craft_ssl_ctx)
 
 #RAFT plugin
 MYSQL_ADD_PLUGIN(raft raft.cc

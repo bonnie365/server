@@ -1,0 +1,154 @@
+#
+# FLUSH SSL puts a replaced revocation list in force without restart, and
+# refuses material that cannot be loaded.
+#
+--source include/have_raft_plugin.inc
+--source include/have_openssl.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+# Error log assertions need a log from this server run only.
+--source include/force_restart.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1);
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 1 FROM t1
+--source include/wait_condition.inc
+
+# git does not record permissions, so FLUSH SSL finds the std_data key
+# readable by other accounts.
+--disable_query_log
+--connection node_2
+call mtr.add_suppression("holds a private key that another account may read");
+--enable_query_log
+
+--echo #
+--echo # Nothing is revoked yet, so FLUSH SSL simply reloads the same material
+--echo # and the cluster carries on.
+--echo #
+FLUSH SSL;
+
+--connection node_1
+INSERT INTO t1 VALUES (2);
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 2 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_2 FROM t1;
+
+--let $assert_text= node 2 plugin reloaded its TLS material
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= Raft TLS material reloaded
+--let $assert_match= Raft TLS material reloaded
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 raft server reloaded its SSL context
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= raft-server: SSL context reloaded
+--let $assert_match= raft-server: SSL context reloaded
+--source include/assert_grep.inc
+
+--echo #
+--echo # Now revoke node 1's certificate by replacing the list on disk, and put
+--echo # it in force on node 2 with FLUSH SSL. Nothing restarts.
+--echo #
+--connection node_2
+--remove_file $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+--copy_file $MYSQL_TEST_DIR/std_data/galera_certs/galera.root.revoked.crl $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+FLUSH SSL;
+
+--echo # Node 2 rebuilds its cluster connections with the reloaded list.
+# Refusing the peer leaves this node without quorum, so from here on it
+# cannot read the rest of the cluster. The checks below read its error log,
+# and the statements they are made of must not wait for a causality this node
+# can no longer reach.
+SET SESSION wsrep_sync_wait=0;
+# The refusal is the expected outcome, on the plugin's own channel too.
+--disable_query_log
+call mtr.add_suppression("SSL verification error: certificate revoked");
+call mtr.add_suppression("SSL certificate verification failed: certificate revoked");
+--enable_query_log
+SET GLOBAL wsrep_provider_options='gmcast.isolate=1';
+SET GLOBAL wsrep_provider_options='gmcast.isolate=0';
+
+# Wait for the rejection to appear, without recording it: how many times the
+# peer is offered and refused before the check runs is not fixed.
+--disable_result_log
+--let SEARCH_FILE= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let SEARCH_PATTERN= certificate revoked
+--let SEARCH_WAIT= FOUND
+--source include/search_pattern_in_file.inc
+--enable_result_log
+
+--let $assert_text= node 2 rejects the certificate revoked while it was running
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= SSL certificate verification failed: certificate revoked
+--let $assert_match= SSL certificate verification failed: certificate revoked
+--source include/assert_grep.inc
+
+--echo #
+--echo # Put the unrevoked list back and reload again, so the cluster recovers
+--echo # without a restart either.
+--echo #
+--remove_file $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+--copy_file $MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crl $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+FLUSH SSL;
+
+--connection node_1
+SET SESSION wsrep_sync_wait=0;
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+SET SESSION wsrep_sync_wait=DEFAULT;
+
+# The cluster is whole again, on material that was replaced under it twice:
+# this write needs the quorum that only a rebuilt connection can give.
+INSERT INTO t1 VALUES (3);
+
+--connection node_2
+SET SESSION wsrep_sync_wait=DEFAULT;
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_3 FROM t1;
+
+--echo # Material that cannot be loaded is refused; the node keeps what it had.
+# The reload below fails on purpose, and both channels log it.
+--disable_query_log
+call mtr.add_suppression("Could not create VIO SSL for acceptor");
+call mtr.add_suppression("Failed to reload raft TLS material");
+call mtr.add_suppression("Error reloading TLS material");
+call mtr.add_suppression("Failed to reload TLS material in the raft server process");
+call mtr.add_suppression("raft-server: Failed to load revocation lists");
+call mtr.add_suppression("raft-server: Failed to reload the SSL context");
+call mtr.add_suppression("The revocation material configured as ssl_crl");
+--enable_query_log
+
+--remove_file $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+--write_file $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+this is not a revocation list
+EOF
+--error ER_UNKNOWN_ERROR
+FLUSH SSL;
+
+# Put a usable list back, both so that the node can reload again and so that
+# what is left behind is a list the rest of the run can read.
+--remove_file $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+--copy_file $MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crl $MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+
+--echo #
+--echo # The refused reload left the cluster running.
+--echo #
+--connection node_1
+INSERT INTO t1 VALUES (4);
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 4 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_4 FROM t1;
+
+--connection node_1
+DROP TABLE t1;

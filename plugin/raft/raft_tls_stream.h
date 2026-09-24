@@ -19,6 +19,7 @@
 
 #include "my_global.h"
 #include "craft/cluster_io_stream.hpp"
+#include "craft/ssl_config.hpp"
 #include <mysql/plugin_raft_replication.h>
 
 extern rrp_handler_t* server_handlers;
@@ -110,12 +111,31 @@ private:
  */
 craft::ClusterIoStreamFactory& get_raft_stream_factory();
 
-/* Have_ssl values */
-typedef enum enum_raft_have_ssl
-{
-  RAFT_HAVE_SSL_NO,
-  RAFT_HAVE_SSL_YES,
-  RAFT_HAVE_SSL_DISABLED,
-} raft_have_ssl_t;
+/** The posture raft_tls_mode asks for. */
+craft::TlsMode raft_resolve_tls_mode() noexcept;
+
+/** Also warns when the mode does not authenticate the peer. */
+void raft_log_tls_mode() noexcept;
+
+/** raft_tls_version as comma separated protocol names, for example
+    "TLSv1.2,TLSv1.3". An empty set renders as the default range. */
+std::string raft_tls_version_list(unsigned long long tls_version);
+
+/** The raft TLS options as craft states them. */
+craft::SslConfig raft_craft_ssl_config();
+
+/** Check that the configuration can deliver the resolved mode.
+
+  @return false, having logged the reason, if it cannot. The caller
+  refuses to start. */
+bool raft_check_tls_config() noexcept;
+
+/** Rebuild the acceptor TLS context from the files on disk. A failure
+    keeps the context in force.
+    @return false, having logged the reason, on failure. */
+bool raft_reload_ssl() noexcept;
+
+/** Release the acceptor TLS context at shutdown. */
+void raft_release_tls_material() noexcept;
 
 #endif /* RAFT_TLS_STREAM_H */

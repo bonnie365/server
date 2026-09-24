@@ -64,6 +64,8 @@ public:
     append_entries_result = 1,
     request_vote_call = 2,
     request_vote_result = 3,
+    pre_vote_call = 4,
+    pre_vote_result = 5,
 
     // Admin - server
     register_admin_call = 20,

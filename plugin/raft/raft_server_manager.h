@@ -29,6 +29,7 @@ void raft_server_instances_for_each(
     const std::function<bool(const Raft_server_instance &)> &fn);
 int raft_server_set_variable(const std::string &variable_name,
                        const std::string &value);
+int raft_server_reload_ssl();
 std::string raft_server_get_status_json();
 #ifndef RAFT_SERVER_MANAGER_MINIMAL
 
@@ -90,15 +91,18 @@ struct ServerManagerStartParams
   int64_t bootstrap_seqno{0};
 
   // SSL/TLS parameters
-  bool have_ssl;
+  std::string tls_mode;
   std::string ssl_key;
   std::string ssl_cert;
+  std::string ssl_client_key;
+  std::string ssl_client_cert;
   std::string ssl_ca;
   std::string ssl_ca_path;
-  unsigned long long tls_version;
+  std::string ssl_crl;
+  std::string ssl_crl_path;
+  std::string tls_version;
   std::string ssl_cipher;
   std::string ssl_ciphersuites;
-  bool ssl_verify_server_cert;
   unsigned int ssl_verify_depth;
   unsigned int ssl_verbose;
   std::string log_durability;
@@ -180,6 +184,13 @@ public:
    */
   static int set_variable(const std::string &variable_name,
                          const std::string &value);
+
+  /**
+   * Make the raft server process re-read its TLS material. Its
+   * established connections keep the material they were built with.
+   * @return 0 on success, error code on failure
+   */
+  static int reload_ssl();
 
   /**
    * Query the master keys referenced by logfiles currently on disk.

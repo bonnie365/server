@@ -49,6 +49,7 @@ set(CRAFT_TEST_SOURCES
   message_frame_test.cpp
   ptree_test.cpp
   rest_handshake_test.cpp
+  ssl_config_test.cpp
   rest_test.cpp
   rolling_mean_test.cpp
   latency_tracker_test.cpp

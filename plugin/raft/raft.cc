@@ -30,6 +30,7 @@
 #include "raft_service.h"
 #include "raft_logger.h"
 #include "raft_encryption.h"
+#include "raft_tls_stream.h"
 
 #define RAFT_SERVER_MANAGER_MINIMAL
 #include "raft_server_manager.h"
@@ -321,21 +322,25 @@ MYSQL_SYSVAR_UINT(
 
 /* TLS/SSL configuration, defined in raft_tls_stream.cc */
 
-static const char *raft_have_ssl_names[]=
+/* Order matches raft_tls_modes in raft_tls_stream.cc. */
+static const char *raft_tls_mode_names[]=
 {
-  "NO",
-  "YES",
   "DISABLED",
+  "ENCRYPT",
+  "VERIFY_CA",
   0
 };
 
-TYPELIB raft_have_ssl_typelib= CREATE_TYPELIB_FOR(raft_have_ssl_names);
+TYPELIB raft_tls_mode_typelib= CREATE_TYPELIB_FOR(raft_tls_mode_names);
 
-MYSQL_SYSVAR_ENUM(have_ssl, raft_have_ssl,
-    PLUGIN_VAR_READONLY | PLUGIN_VAR_MEMALLOC,
-    "Is SSL/TLS enabled, YES, NO, DISABLED",
-    NULL, NULL, 1 /* YES see above raft_have_ssl_names */,
-    &raft_have_ssl_typelib);
+MYSQL_SYSVAR_ENUM(tls_mode, raft_tls_mode,
+    PLUGIN_VAR_READONLY,
+    "Protection of raft cluster connections: DISABLED (plaintext), "
+    "ENCRYPT (TLS, peer not authenticated) or VERIFY_CA (TLS, peer "
+    "certificate validated against raft_ssl_ca or raft_ssl_capath)",
+    NULL, NULL, 2 /* VERIFY_CA see above raft_tls_mode_names,
+                     and scan_raft_opts() in sql/wsrep_sst.cc */,
+    &raft_tls_mode_typelib);
 
 MYSQL_SYSVAR_STR(ssl_key, raft_ssl_key,
     PLUGIN_VAR_READONLY | PLUGIN_VAR_MEMALLOC,
@@ -345,6 +350,18 @@ MYSQL_SYSVAR_STR(ssl_key, raft_ssl_key,
 MYSQL_SYSVAR_STR(ssl_cert, raft_ssl_cert,
     PLUGIN_VAR_READONLY | PLUGIN_VAR_MEMALLOC,
     "Path to SSL certificate file in PEM format",
+    NULL, NULL, NULL);
+
+MYSQL_SYSVAR_STR(ssl_client_key, raft_ssl_client_key,
+    PLUGIN_VAR_READONLY | PLUGIN_VAR_MEMALLOC,
+    "Path to the private key file in PEM format for raft_ssl_client_cert",
+    NULL, NULL, NULL);
+
+MYSQL_SYSVAR_STR(ssl_client_cert, raft_ssl_client_cert,
+    PLUGIN_VAR_READONLY | PLUGIN_VAR_MEMALLOC,
+    "Path to the certificate file in PEM format presented on connections "
+    "this node initiates. When neither this nor raft_ssl_client_key is "
+    "set, raft_ssl_cert serves both roles",
     NULL, NULL, NULL);
 
 MYSQL_SYSVAR_STR(ssl_ca, raft_ssl_ca,
@@ -400,15 +417,10 @@ MYSQL_SYSVAR_UINT(ssl_verify_depth, raft_ssl_verify_depth,
     "Maximum depth for certificate verification",
     NULL, NULL, 9, 0, 4294967295U, 0);
 
-MYSQL_SYSVAR_BOOL(ssl_verify_server_cert, raft_ssl_verify_server_cert,
-    PLUGIN_VAR_OPCMDARG | PLUGIN_VAR_READONLY,
-    "Verify server's certificate to prevent man-in-the-middle attacks",
-    NULL, NULL, false);
-
 MYSQL_SYSVAR_UINT(ssl_verbose, raft_ssl_verbose,
     PLUGIN_VAR_READONLY,
     "Enable verbose logging for SSL context initialization",
-    NULL, NULL, 1, 0, 2, 0);
+    NULL, NULL, 0, 0, 2, 0);
 
 /* Log durability levels */
 enum raft_log_durability_t {
@@ -465,9 +477,11 @@ static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(leadership_priority),
     /* Note: If more SSL parametes are added, don't forget to update
      * scan_raft_ssl_opts() in wsrep_sst.cc */
-    MYSQL_SYSVAR(have_ssl),
+    MYSQL_SYSVAR(tls_mode),
     MYSQL_SYSVAR(ssl_key),
     MYSQL_SYSVAR(ssl_cert),
+    MYSQL_SYSVAR(ssl_client_key),
+    MYSQL_SYSVAR(ssl_client_cert),
     MYSQL_SYSVAR(ssl_ca),
     MYSQL_SYSVAR(ssl_capath),
     MYSQL_SYSVAR(ssl_cipher),
@@ -476,7 +490,6 @@ static struct st_mysql_sys_var *raft_system_variables[]= {
     MYSQL_SYSVAR(tls_version),
     MYSQL_SYSVAR(ssl_ciphersuites),
     MYSQL_SYSVAR(ssl_verify_depth),
-    MYSQL_SYSVAR(ssl_verify_server_cert),
     MYSQL_SYSVAR(ssl_verbose),
     MYSQL_SYSVAR(log_durability),
     MYSQL_SYSVAR(segment_id),
@@ -785,6 +798,12 @@ static struct st_mysql_show_var raft_status_variables[]= {
 
 int raft_init(void *)
 {
+  raft_log_tls_mode();
+
+  if (!raft_check_tls_config()) {
+    return 1; // Configuration cannot deliver the TLS mode
+  }
+
   if (!raft_server_start_process(raft_data_dir)) {
     return 1; // Failed to start mariadb-raft-server process
   }
@@ -804,12 +823,38 @@ int raft_init(void *)
   return 0;
 }
 
+/* FLUSH SSL. The raft server process holds contexts of its own. It
+   reloads only material that the plugin accepted. */
+static int raft_reload_ssl_handler(void)
+{
+  /* Nothing to reload, and FLUSH SSL must not fail on a cluster that does
+     not use TLS. */
+  if (raft_resolve_tls_mode() == craft::TlsMode::disabled)
+  {
+    raft::log_info() << "FLUSH SSL: raft_tls_mode is 'disabled', so cluster "
+                        "connections have no TLS material to reload";
+    return 0;
+  }
+
+  if (!raft_reload_ssl())
+    return 1;
+
+  if (const int error= raft_server_reload_ssl())
+  {
+    raft::log_error() << "Failed to reload TLS material in the raft server "
+                         "process: error code " << error;
+    return 1;
+  }
+  return 0;
+}
+
 int raft_deinit(void *p)
 {
   // Stop the poll before the Raft server process so it does not push to a
   // stopped server.
   raft_stop_key_rotation_poll();
   raft_server_stop_process();
+  raft_release_tls_material();
   return 0;
 }
 
@@ -830,7 +875,8 @@ struct st_mysql_raft_replication raft_plugin= {
     raft_pause,
     raft_resume,
     raft_sst_sent,
-    raft_set_node_isolation};
+    raft_set_node_isolation,
+    raft_reload_ssl_handler};
 
 /* Certification failures information schema. */
 static struct st_mysql_information_schema raft_cert_failures_plugin=

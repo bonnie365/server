@@ -1,0 +1,5 @@
+[tls12]
+loose-raft-tls-version=TLSv1.2
+
+[tls13]
+loose-raft-tls-version=TLSv1.3

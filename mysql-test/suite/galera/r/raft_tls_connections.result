@@ -1,0 +1,50 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SELECT COUNT(*) > 0 AS expect_1
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE tls_mode = 'verify_ca';
+expect_1
+1
+SELECT COUNT(*) AS expect_0
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE connection_scheme = 'ssl' AND tls_mode <> 'verify_ca';
+expect_0
+0
+SELECT COUNT(*) AS expect_0
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE connection_scheme = 'ssl' AND certificate_verification <> 'OK';
+expect_0
+0
+SELECT COUNT(*) AS expect_0
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE connection_scheme = 'ssl'
+  AND (certificate_not_before = '' OR certificate_not_after = '');
+expect_0
+0
+SELECT COUNT(*) AS expect_0
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE connection_scheme = 'ssl'
+  AND (certificate_subject NOT LIKE '%galera%'
+       OR certificate_issuer NOT LIKE '%Root%');
+expect_0
+0
+SELECT COUNT(*) AS expect_0
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE connection_scheme = 'ssl'
+  AND (cipher = '' OR certificate_version NOT IN ('TLSv1.2','TLSv1.3'));
+expect_0
+0
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+SELECT COUNT(*) > 0 AS expect_1
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE tls_mode = 'verify_ca' AND certificate_verification = 'OK';
+expect_1
+1
+connection node_1;
+DROP TABLE t1;

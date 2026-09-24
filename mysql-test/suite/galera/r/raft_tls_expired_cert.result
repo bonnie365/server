@@ -1,0 +1,42 @@
+connection node_2;
+connection node_1;
+connection node_1;
+#
+# Certificates that are in date: the cluster forms and replicates, and
+# nothing was said about validity periods.
+#
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+include/assert_grep.inc [node 1 objected to no certificate]
+include/assert_grep.inc [node 2 objected to no certificate]
+connection node_1;
+DROP TABLE t1;
+connection node_2;
+connection node_1;
+#
+# The certificate this node would present expired in 2020. The message
+# names the option and the reason.
+#
+FOUND 1 /ssl_cert '.*galera.expired.crt', does not pass the validation this node applies to a peer: certificate has expired/ in raft_tls_expired_cert.log
+#
+# The same certificate named through raft_ssl_key, as it would be if
+# one file held both the certificate and its key.
+#
+FOUND 1 /ssl_key '.*galera.expired.pem', does not pass the validation this node applies to a peer: certificate has expired/ in raft_tls_expired_cert.log
+#
+# With a certificate that is in date again, node 2 rejoins.
+#
+connection node_2;
+connection node_1;
+CREATE TABLE t2 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t2 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t2;
+expect_3
+3
+connection node_1;
+DROP TABLE t2;

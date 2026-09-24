@@ -28,7 +28,7 @@ extern "C"
     API for Raft replication plugin (MYSQL_REPLICATION_PLUGIN).
   */
 
-#define MYSQL_RAFT_REPLICATION_INTERFACE_VERSION 0x0200
+#define MYSQL_RAFT_REPLICATION_INTERFACE_VERSION 0x0202
 
 /*
   Helper macros and type definitions.
@@ -408,6 +408,25 @@ extern "C"
                             rrp_const_buf_t subject,
                             rrp_const_buf_t issuer,
                             rrp_const_buf_t version);
+
+    /** Called after notify_SSL_info with the TLS details that the wsrep
+     * connection monitor service has no field for.
+     * @param ctx         Handler context
+     * @param id          Connection key
+     * @param tls_mode    Mode in force: "disabled", "encrypt" or "verify_ca"
+     * @param verify      Peer certificate verification result: "OK" or the
+     *                    X509 error. Empty if the mode does not verify.
+     * @param not_before  Start of the peer certificate validity period
+     * @param not_after   End of the peer certificate validity period.
+     *                    Empty, with not_before, if the peer sent no
+     *                    certificate.
+     */
+    void (*notify_TLS_details)(rrp_handler_context_t *,
+                               rrp_connection_key_t id,
+                               rrp_const_buf_t tls_mode,
+                               rrp_const_buf_t verify,
+                               rrp_const_buf_t not_before,
+                               rrp_const_buf_t not_after);
     /** Log a message with specified level.
      * @param level Log level
      * @param msg Message to log
@@ -540,6 +559,12 @@ extern "C"
      * @return 0 on success, non-zero on error
      */
     int (*set_node_isolation)(rrp_node_isolation_t isolation);
+    /** Re-read the configured TLS material and put it in force for
+     * connections started from now on. Established connections keep
+     * the material they were built with.
+     * @return 0 on success, non-zero on error
+     */
+    int (*reload_ssl)(void);
   };
 
 #ifdef __cplusplus

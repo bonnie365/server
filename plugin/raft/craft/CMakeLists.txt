@@ -5,6 +5,11 @@
 # Project setup
 cmake_minimum_required (VERSION 3.10)
 project (craft)
+
+# craft_ssl_ctx gets its TLS library from consumers in other directories.
+if (POLICY CMP0079)
+  cmake_policy(SET CMP0079 NEW)
+endif()
 message(STATUS "The current CMake version is: ${CMAKE_VERSION}")
 
 include(CheckIncludeFile)

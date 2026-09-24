@@ -1,0 +1,64 @@
+#
+# VERIFY_CA with the CA given only as a directory, raft_ssl_capath. OpenSSL
+# looks a CA up by hashed name, so only a hashed directory works.
+#
+--source include/have_raft_plugin.inc
+--source include/have_openssl.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+# Error log assertions need a log from this server run only.
+--source include/force_restart.inc
+
+--connection node_1
+SHOW VARIABLES LIKE 'raft_ssl_ca';
+
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_3 FROM t1;
+
+--echo #
+--echo # The raft server took the CA from the directory, with no CA file
+--echo # configured beside it.
+--echo #
+--let $assert_text= node 1 raft server loaded CAs from the directory alone
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: SSL context: Loading CA certificates from \(none\) and .*ca_hashed
+--let $assert_match= raft-server: SSL context: Loading CA certificates from \(none\) and .*ca_hashed
+--source include/assert_grep.inc
+
+--echo #
+--echo # Nothing was rejected and nothing complained about the directory.
+--echo #
+--let $assert_match=
+--let $assert_count= 0
+
+--let $assert_text= node 1 says nothing about the CA directory
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= does not pass the validation
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 says nothing about the CA directory
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= does not pass the validation
+--source include/assert_grep.inc
+
+--let $assert_text= node 1 rejected no peer certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= SSL certificate verification failed
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 rejected no peer certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= SSL certificate verification failed
+--source include/assert_grep.inc
+
+--connection node_1
+DROP TABLE t1;

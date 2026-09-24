@@ -56,6 +56,8 @@ public:
   {
     return m_raft;
   };
+  /** FLUSH SSL: re-read the raft TLS material. */
+  enum status reload_ssl();
 
 private:
   explicit Wsrep_provider_raft(wsrep::server_state &server_state,

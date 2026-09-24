@@ -40,6 +40,8 @@ FLUSH HOSTS;
 --source include/restart_mysqld.inc
 
 call mtr.add_suppression("WSREP: Inconsistency detected: Inconsistent by consensus on");
+call mtr.add_suppression("RAFT: Inconsistent with group\\. My vote is:");
+call mtr.add_suppression("WSREP: Applying error .* is inconsistent with the group\\. Node failure\\.");
 
 --connection node_1
 --echo # Wait until node_2 is back in the cluster

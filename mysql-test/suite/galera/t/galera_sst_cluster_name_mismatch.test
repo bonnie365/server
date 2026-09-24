@@ -44,7 +44,7 @@ INSERT INTO t1 VALUES (1,10),(2,20);
 --mkdir $MYSQLTEST_VARDIR/tmp/sst_correct/data
 
 --replace_result $MYSQLTEST_VARDIR MYSQLTEST_VARDIR
---exec timeout 30 $MTR_RAFT_SST_EXE --method=rsync --datadir=$MYSQLTEST_VARDIR/tmp/sst_correct/data --cluster-address=$node_address --cluster-name=$cluster_name --receive-address=$recv_addr_ok --have-ssl YES --retry-loops=1 --log-level=info > $MYSQLTEST_VARDIR/tmp/sst_correct.log 2>&1 || true
+--exec timeout 30 $MTR_RAFT_SST_EXE --method=rsync --datadir=$MYSQLTEST_VARDIR/tmp/sst_correct/data --cluster-address=$node_address --cluster-name=$cluster_name --receive-address=$recv_addr_ok --tls-mode=verify_ca --ssl-ca=$MYSQL_TEST_DIR/std_data/cacert.pem --ssl-cert=$MYSQL_TEST_DIR/std_data/server-cert.pem --ssl-key=$MYSQL_TEST_DIR/std_data/server-key.pem --retry-loops=1 --log-level=info > $MYSQLTEST_VARDIR/tmp/sst_correct.log 2>&1 || true
 
 # Verify: no "Cluster name mismatch" should appear for correct name
 --let $assert_text= No cluster name mismatch for correct name
@@ -62,7 +62,7 @@ INSERT INTO t1 VALUES (1,10),(2,20);
 --mkdir $MYSQLTEST_VARDIR/tmp/sst_wrong/data
 
 --replace_result $MYSQLTEST_VARDIR MYSQLTEST_VARDIR
---exec timeout 30 $MTR_RAFT_SST_EXE --method=rsync --datadir=$MYSQLTEST_VARDIR/tmp/sst_wrong/data --cluster-address=$node_address --cluster-name=test_wrong_cluster_name --receive-address=$recv_addr_bad --have-ssl YES --retry-loops=1 --log-level=info > $MYSQLTEST_VARDIR/tmp/sst_wrong.log 2>&1 || true
+--exec timeout 30 $MTR_RAFT_SST_EXE --method=rsync --datadir=$MYSQLTEST_VARDIR/tmp/sst_wrong/data --cluster-address=$node_address --cluster-name=test_wrong_cluster_name --receive-address=$recv_addr_bad --tls-mode=verify_ca --ssl-ca=$MYSQL_TEST_DIR/std_data/cacert.pem --ssl-cert=$MYSQL_TEST_DIR/std_data/server-cert.pem --ssl-key=$MYSQL_TEST_DIR/std_data/server-key.pem --retry-loops=1 --log-level=info > $MYSQLTEST_VARDIR/tmp/sst_wrong.log 2>&1 || true
 
 # Verify: exactly 1 "Cluster name mismatch" should appear for wrong name
 --let $assert_text= Cluster name mismatch detected for wrong name

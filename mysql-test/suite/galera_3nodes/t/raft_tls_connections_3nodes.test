@@ -1,0 +1,49 @@
+#
+# INFORMATION_SCHEMA.wsrep_connections in a three node raft cluster, once for
+# each raft_tls_mode. Every node reports its cluster connections with the
+# scheme and mode that the configured mode gives, and its local unix
+# connections without a mode.
+#
+--source include/have_raft_plugin.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+--connect node_3, 127.0.0.1, root, , test, $NODE_MYPORT_3
+
+# The raft server process warns when the mode does not authenticate the peer.
+--disable_query_log
+--connection node_3
+call mtr.add_suppression("raft-server: TLS mode '(disabled|encrypt)'");
+--connection node_2
+call mtr.add_suppression("raft-server: TLS mode '(disabled|encrypt)'");
+--connection node_1
+call mtr.add_suppression("raft-server: TLS mode '(disabled|encrypt)'");
+--enable_query_log
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 3 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+# A plaintext connection runs in no TLS mode.
+--let $scheme = ssl
+--let $conn_tls_mode = `SELECT LOWER(@@raft_tls_mode)`
+if ($conn_tls_mode == disabled)
+{
+  --let $scheme = tcp
+  --let $conn_tls_mode =
+}
+
+--let $node = 3
+while ($node)
+{
+  --connection node_$node
+  --let $wait_condition = SELECT COUNT(*) = 5 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+  --source include/wait_condition.inc
+  --disable_query_log
+  --eval SELECT connection_scheme = '$scheme' AS expect_1, tls_mode = '$conn_tls_mode' AS expect_1, COUNT(*) AS expect_3 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS WHERE connection_scheme <> 'unix' GROUP BY 1, 2
+  SELECT COUNT(*) AS expect_2 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS WHERE connection_scheme = 'unix' AND tls_mode = '';
+  --enable_query_log
+  --dec $node
+}
+
+--connection node_1

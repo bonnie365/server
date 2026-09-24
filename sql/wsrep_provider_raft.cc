@@ -39,6 +39,7 @@
 #include "wsrep_raft_plugin.h"
 #include "wsrep_binlog.h"
 #include "wsrep_high_priority_service.h"
+#include "wsrep_connection_monitor_service.h"
 #include "wsrep_mysqld.h"
 #include "wsrep_server_state.h"
 #include "wsrep_schema.h"
@@ -490,6 +491,31 @@ void notify_SSL_info(rrp_handler_context_t *context,
         wsrep::const_buffer{issuer.data, issuer.size},
         wsrep::const_buffer{version.data, version.size});
   }
+}
+
+void notify_TLS_details(rrp_handler_context_t *context,
+                        rrp_connection_key_t key,
+                        rrp_const_buf_t tls_mode,
+                        rrp_const_buf_t verify,
+                        rrp_const_buf_t not_before,
+                        rrp_const_buf_t not_after)
+{
+  /* Gated as notify_connected is, which creates the row. */
+  auto provider= (Wsrep_provider_raft *) context;
+  if (!provider->services().connection_monitor_service)
+  {
+    return;
+  }
+
+  auto as_string= [](const rrp_const_buf_t &buf) {
+    return buf.data ? std::string{static_cast<const char *>(buf.data), buf.size}
+                    : std::string{};
+  };
+
+  wsrep_connection_monitor_raft_tls_details(
+      static_cast<wsrep_connection_key_t>(key),
+      as_string(tls_mode), as_string(verify),
+      as_string(not_before), as_string(not_after));
 }
 
 void log_message(rrp_log_level_t level, const char* msg)
@@ -1021,6 +1047,7 @@ Wsrep_provider_raft::make_provider(wsrep::server_state &server_state,
                                    ::notify_connected,
                                    ::notify_disconnected,
                                    ::notify_SSL_info,
+                                   ::notify_TLS_details,
                                    ::log_message,
                                    ::get_psi_socket_key,
                                    (rrp_handler_context_t *) provider.get()};
@@ -3106,6 +3133,16 @@ Wsrep_provider_raft::status() const
 void Wsrep_provider_raft::reset_status() {}
 
 std::string Wsrep_provider_raft::options() const { return {}; }
+
+enum Wsrep_provider_raft::status Wsrep_provider_raft::reload_ssl()
+{
+  if (m_raft->reload_ssl())
+  {
+    WSREP_ERROR("Failed to reload raft TLS material");
+    return status::error_provider_failed;
+  }
+  return status::success;
+}
 
 enum Wsrep_provider_raft::status Wsrep_provider_raft::set_node_isolation(enum node_isolation mode)
 {

@@ -29,14 +29,19 @@
 #include "raft_service.h"
 
 #include "craft/mutable_buffer.hpp"
+#include "craft/ssl_context.hpp"
 #include "craft/tcp_stream.hpp"
 
 #include <openssl/x509v3.h>
 #include <openssl/err.h>
 
-unsigned long int raft_have_ssl;
+#include <mutex>
+
+unsigned long int raft_tls_mode;
 char *raft_ssl_key;
 char *raft_ssl_cert;
+char *raft_ssl_client_key;
+char *raft_ssl_client_cert;
 char *raft_ssl_ca;
 char *raft_ssl_capath;
 char *raft_ssl_cipher;
@@ -44,9 +49,324 @@ char *raft_ssl_crl;
 char *raft_ssl_crlpath;
 unsigned long long raft_tls_version;
 char *raft_ssl_ciphersuites;
-my_bool raft_ssl_verify_server_cert;
 unsigned int raft_ssl_verify_depth;
 unsigned int raft_ssl_verbose;
+
+/* Indexed by raft_tls_mode, in the order of raft_tls_mode_names in raft.cc. */
+static const craft::TlsMode raft_tls_modes[]=
+{
+  craft::TlsMode::disabled,
+  craft::TlsMode::encrypt,
+  craft::TlsMode::verify_ca,
+};
+
+craft::TlsMode raft_resolve_tls_mode() noexcept
+{
+  return raft_tls_modes[raft_tls_mode];
+}
+
+void raft_log_tls_mode() noexcept
+{
+  const craft::TlsMode mode= raft_resolve_tls_mode();
+  const char *name= craft::tls_mode_to_string(mode);
+
+  raft::log_info() << "Raft TLS mode: " << name;
+
+  if (mode == craft::TlsMode::disabled)
+  {
+    raft::log_warn() << "Raft TLS mode 'disabled': cluster connections are "
+                        "plaintext and the peer is not authenticated. Set "
+                        "raft_tls_mode=VERIFY_CA to encrypt them and "
+                        "validate the peer.";
+  }
+  else if (mode == craft::TlsMode::encrypt)
+  {
+    raft::log_warn() << "Raft TLS mode 'encrypt' does not authenticate the "
+                        "peer: an active man-in-the-middle is not excluded. "
+                        "Set raft_tls_mode=VERIFY_CA to validate the peer.";
+  }
+}
+
+/** An option left unset arrives as NULL, one cleared as the empty string. */
+static bool raft_tls_option_unset(const char *value) noexcept
+{
+  return value == nullptr || *value == '\0';
+}
+
+static void raft_tls_set_option(std::string &field, const char *value)
+{
+  if (!raft_tls_option_unset(value))
+    field= value;
+}
+
+std::string raft_tls_version_list(unsigned long long tls_version)
+{
+  if (!tls_version)
+    return "TLSv1.2,TLSv1.3";
+
+  static const struct
+  {
+    unsigned long long bit;
+    const char *name;
+  } names[]= {
+      {VIO_TLSv1_0, "TLSv1.0"},
+      {VIO_TLSv1_1, "TLSv1.1"},
+      {VIO_TLSv1_2, "TLSv1.2"},
+      {VIO_TLSv1_3, "TLSv1.3"},
+  };
+
+  std::string result;
+  for (const auto &v : names)
+  {
+    if (tls_version & v.bit)
+    {
+      if (!result.empty())
+        result+= ',';
+      result+= v.name;
+    }
+  }
+  return result;
+}
+
+craft::SslConfig raft_craft_ssl_config()
+{
+  craft::SslConfig config;
+  config.tls_mode= raft_resolve_tls_mode();
+  raft_tls_set_option(config.cert_file, raft_ssl_cert);
+  raft_tls_set_option(config.key_file, raft_ssl_key);
+  raft_tls_set_option(config.client_cert_file, raft_ssl_client_cert);
+  raft_tls_set_option(config.client_key_file, raft_ssl_client_key);
+  raft_tls_set_option(config.ca_file, raft_ssl_ca);
+  raft_tls_set_option(config.ca_path, raft_ssl_capath);
+  raft_tls_set_option(config.crl_file, raft_ssl_crl);
+  raft_tls_set_option(config.crl_path, raft_ssl_crlpath);
+  raft_tls_set_option(config.cipher_list, raft_ssl_cipher);
+  raft_tls_set_option(config.ciphersuites, raft_ssl_ciphersuites);
+  config.tls_versions= raft_tls_version_list(raft_tls_version);
+  config.verify_depth= static_cast<int>(
+      std::min<unsigned int>(raft_ssl_verify_depth, INT_MAX));
+  config.verbose_logging= raft_ssl_verbose;
+  return config;
+}
+
+/** Does this file hold a PEM private key? One file may hold a certificate
+    and its key, so the option that names a file does not say this. */
+static bool raft_tls_holds_private_key(const char *path) noexcept
+{
+  FILE *f= fopen(path, "r");
+
+  if (!f)
+    return false;
+
+  /* Every PEM private key header ends so: "-----BEGIN PRIVATE KEY-----",
+     "-----BEGIN RSA PRIVATE KEY-----" and so on. */
+  char line[512];
+  bool found= false;
+
+  while (!found && fgets(line, sizeof(line), f))
+    found= strstr(line, "PRIVATE KEY-----") != nullptr;
+  fclose(f);
+  return found;
+}
+
+/** Refuse a private key that any account may rewrite: whoever rewrites it
+  chooses the identity this node presents. Warn when another account may
+  read it. Only a warning, because git does not record permissions, so key
+  material often arrives group readable or writable.
+
+  @return false, having logged the option and the file mode, if the file
+  holds a key that any account may write. */
+static bool raft_tls_key_is_protected(const char *path,
+                                      const char *option) noexcept
+{
+  struct stat st;
+
+  if (stat(path, &st) != 0 || !(st.st_mode & (S_IRWXG | S_IRWXO)) ||
+      !raft_tls_holds_private_key(path))
+    return true;
+
+  const unsigned mode= (unsigned) (st.st_mode & 07777);
+
+  if (st.st_mode & S_IWOTH)
+  {
+    raft::log_error() << option << "='" << path << "' holds a private key "
+                         "that any account may rewrite (mode 0"
+                      << std::oct << mode << std::dec << ").";
+    return false;
+  }
+
+  raft::log_warn() << option << "='" << path << "' holds a private key "
+                      "that another account may read (mode 0"
+                   << std::oct << mode << std::dec << ").";
+  return true;
+}
+
+/* The TLS values go into the raft server process parameters, a line of
+   space separated key=value pairs, and into the state transfer command,
+   which a shell runs. Neither can quote a value, so each value may hold
+   only characters both read as data. The ranges are spelled out because
+   isalnum() depends on the locale. */
+static bool raft_tls_alnum(const unsigned char c)
+{
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+         (c >= 'A' && c <= 'Z');
+}
+
+static bool raft_tls_path_char(const unsigned char c)
+{
+  return raft_tls_alnum(c) || c == '-' || c == '_' || c == '.' || c == '/';
+}
+
+/** OpenSSL cipher list syntax needs more punctuation than a path. */
+static bool raft_tls_cipher_char(const unsigned char c)
+{
+  return raft_tls_path_char(c) || c == ':' || c == '+' || c == '!' ||
+         c == '@' || c == '=' || c == ',';
+}
+
+typedef bool (*raft_tls_char_pred)(const unsigned char);
+
+static bool raft_tls_value_is_safe(const char *value, const char *option,
+                                   raft_tls_char_pred allowed) noexcept
+{
+  if (raft_tls_option_unset(value))
+    return true;
+
+  for (size_t i= 0; value[i] != '\0'; i++)
+  {
+    const unsigned char c= (unsigned char) value[i];
+
+    if (!allowed(c))
+    {
+      /* A number, not the character: a log line must not carry it. */
+      raft::log_error() << option << " holds an illegal character at "
+                           "position " << i << ": 0x" << std::hex
+                        << (unsigned) c << std::dec << ". The value is "
+                           "passed to the raft server process and to the "
+                           "state transfer, which cannot quote it.";
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool raft_tls_values_are_safe() noexcept
+{
+  const struct
+  {
+    const char *value;
+    const char *option;
+    raft_tls_char_pred allowed;
+  } values[]= {
+      {raft_ssl_key, "raft_ssl_key", raft_tls_path_char},
+      {raft_ssl_cert, "raft_ssl_cert", raft_tls_path_char},
+      {raft_ssl_client_key, "raft_ssl_client_key", raft_tls_path_char},
+      {raft_ssl_client_cert, "raft_ssl_client_cert", raft_tls_path_char},
+      {raft_ssl_ca, "raft_ssl_ca", raft_tls_path_char},
+      {raft_ssl_capath, "raft_ssl_capath", raft_tls_path_char},
+      {raft_ssl_crl, "raft_ssl_crl", raft_tls_path_char},
+      {raft_ssl_crlpath, "raft_ssl_crlpath", raft_tls_path_char},
+      {raft_ssl_cipher, "raft_ssl_cipher", raft_tls_cipher_char},
+      {raft_ssl_ciphersuites, "raft_ssl_ciphersuites", raft_tls_cipher_char},
+  };
+
+  for (const auto &v : values)
+  {
+    if (!raft_tls_value_is_safe(v.value, v.option, v.allowed))
+      return false;
+  }
+  return true;
+}
+
+bool raft_check_tls_config() noexcept
+try
+{
+  craft::set_ssl_verbose_logging(raft_ssl_verbose);
+
+  /* Before the mode: the values are passed on whatever the mode. */
+  if (!raft_tls_values_are_safe())
+    return false;
+
+  const craft::TlsMode mode= raft_resolve_tls_mode();
+
+  if (mode == craft::TlsMode::disabled)
+    return true;
+
+#ifdef HAVE_WOLFSSL
+  /* vio refuses revocation lists when built with wolfSSL. */
+  if (!raft_tls_option_unset(raft_ssl_crl) ||
+      !raft_tls_option_unset(raft_ssl_crlpath))
+  {
+    raft::log_error() << "raft_ssl_crl and raft_ssl_crlpath are not supported "
+                         "in a server built with wolfSSL. Unset them, or use "
+                         "a server built with OpenSSL.";
+    return false;
+  }
+#endif
+
+  /* craft names the option at fault. It cannot say what vio does when
+     the material is absent. */
+  switch (craft::validate_ssl_config(raft_craft_ssl_config(), mode))
+  {
+  case craft::SslContextError::none:
+    break;
+  case craft::SslContextError::verify_ca_without_ca:
+    raft::log_error() << "Configure raft_ssl_ca or raft_ssl_capath. Without "
+                         "a CA, vio falls back to the system certificate "
+                         "store, so a peer presenting any publicly signed "
+                         "certificate would pass.";
+    return false;
+  case craft::SslContextError::verify_ca_without_certificate:
+    raft::log_error() << "Configure raft_ssl_cert and raft_ssl_key, or "
+                         "either one alone if that file holds both. Without "
+                         "them, vio generates a self-signed certificate for "
+                         "accepted connections and presents none on "
+                         "initiated ones, so every peer refuses this node.";
+    return false;
+  default:
+    return false;
+  }
+
+  /* validate_ssl_config() does not read the version and cipher options.
+     Apply them to a context of their own so a bad value refuses the start. */
+  {
+    std::unique_ptr<SSL_CTX, decltype(&SSL_CTX_free)> ctx{
+        SSL_CTX_new(TLS_method()), SSL_CTX_free};
+    const craft::SslConfig config= raft_craft_ssl_config();
+
+    if (!ctx ||
+        craft::apply_tls_version_policy(ctx.get(), config) !=
+            craft::SslContextError::none ||
+        craft::apply_cipher_policy(ctx.get(), config) !=
+            craft::SslContextError::none)
+      return false;
+  }
+
+  const struct
+  {
+    const char *value;
+    const char *option;
+  } files[]= {
+      {raft_ssl_key, "raft_ssl_key"},
+      {raft_ssl_cert, "raft_ssl_cert"},
+      {raft_ssl_client_key, "raft_ssl_client_key"},
+      {raft_ssl_client_cert, "raft_ssl_client_cert"},
+  };
+
+  for (const auto &f : files)
+  {
+    if (!raft_tls_option_unset(f.value) &&
+        !raft_tls_key_is_protected(f.value, f.option))
+      return false;
+  }
+  return true;
+}
+catch (const std::exception &e)
+{
+  raft::log_error() << "Could not check the raft TLS configuration: "
+                    << e.what();
+  return false;
+}
 
 /*
   Raft_tls_stream
@@ -56,11 +376,41 @@ namespace {
 struct Raft_vio_ssl_deleter
 {
   void operator()(void *ptr) {
+    /* Also called for the null pointer of a failed vio call. */
+    if (!ptr)
+      return;
     struct st_VioSSLFd* fd = static_cast<struct st_VioSSLFd*>(ptr);
     SSL_CTX_free(fd->ssl_context);
     my_free(fd);
   }
 };
+
+/** The acceptor TLS context, read per accepted connection. A reload
+  replaces it. Connections keep the context they were built with, so a
+  replaced one is freed when the last of them closes. vio bundles the
+  context with its paths in st_VioSSLFd, so craft::SslContextHolder, which
+  holds a bare SSL_CTX, does not fit. */
+class Raft_vio_ssl_holder
+{
+public:
+  std::shared_ptr<struct st_VioSSLFd> get() const
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_fd;
+  }
+
+  void set(std::shared_ptr<struct st_VioSSLFd> fd)
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_fd.swap(fd);
+  }
+
+private:
+  mutable std::mutex m_mutex;
+  std::shared_ptr<struct st_VioSSLFd> m_fd;
+};
+
+Raft_vio_ssl_holder acceptor_ssl;
 }
 struct Raft_tls_stream::Impl
 {
@@ -154,214 +504,53 @@ static std::string print_x509_name(X509_NAME* name_obj)
   return buf;
 }
 
-static std::string get_x509_extension_info(X509 *cert)
+/** vio reads an empty option as a file name. */
+static const char *raft_tls_opt(const char *value) noexcept
 {
-  std::string info;
-  int ext_count = X509_get_ext_count(cert);
-
-  for (int i = 0; i < ext_count; i++)
-  {
-    X509_EXTENSION *ext = X509_get_ext(cert, i);
-    if (!ext) continue;
-
-    ASN1_OBJECT *obj = X509_EXTENSION_get_object(ext);
-    if (!obj) continue;
-
-    char obj_buf[256];
-    int nid = OBJ_obj2nid(obj);
-    const char *sn = OBJ_nid2sn(nid);
-
-    if (sn)
-    {
-      info += std::string(sn) + "; ";
-    }
-    else
-    {
-      OBJ_obj2txt(obj_buf, sizeof(obj_buf), obj, 1);
-      info += std::string(obj_buf) + "; ";
-    }
-  }
-
-  return info;
+  return raft_tls_option_unset(value) ? nullptr : value;
 }
 
-static std::string get_certificate_details(X509 *cert)
+/** Apply the version, cipher and peer verification policy to a context
+    vio built. vio applies no TLS version to a connector, never applies
+    raft_ssl_ciphersuites, and leaves renegotiation and compression on. */
+static bool raft_apply_ssl_policy(SSL_CTX *ctx) noexcept
+try
 {
-  std::string details;
+  const craft::SslConfig config= raft_craft_ssl_config();
 
-  // Get serial number
-  ASN1_INTEGER *serial = X509_get_serialNumber(cert);
-  if (serial)
-  {
-    BIGNUM *bn = ASN1_INTEGER_to_BN(serial, NULL);
-    if (bn)
-    {
-      char *serial_str = BN_bn2hex(bn);
-      if (serial_str)
-      {
-        details += "Serial: " + std::string(serial_str) + "; ";
-        OPENSSL_free(serial_str);
-      }
-      BN_free(bn);
-    }
-  }
-
-  // Get validity period
-  ASN1_TIME *not_before = X509_get_notBefore(cert);
-  ASN1_TIME *not_after = X509_get_notAfter(cert);
-
-  if (not_before)
-  {
-    BIO *bio = BIO_new(BIO_s_mem());
-    if (bio)
-    {
-      ASN1_TIME_print(bio, not_before);
-      char *data;
-      long len = BIO_get_mem_data(bio, &data);
-      details += "NotBefore: " + std::string(data, len) + "; ";
-      BIO_free(bio);
-    }
-  }
-
-  if (not_after)
-  {
-    BIO *bio = BIO_new(BIO_s_mem());
-    if (bio)
-    {
-      ASN1_TIME_print(bio, not_after);
-      char *data;
-      long len = BIO_get_mem_data(bio, &data);
-      details += "NotAfter: " + std::string(data, len) + "; ";
-      BIO_free(bio);
-    }
-  }
-
-  // Get extensions
-  std::string ext_info = get_x509_extension_info(cert);
-  if (!ext_info.empty())
-  {
-    details += "Extensions: " + ext_info;
-  }
-
-  return details;
+  if (craft::apply_tls_version_policy(ctx, config) !=
+          craft::SslContextError::none ||
+      craft::apply_cipher_policy(ctx, config) != craft::SslContextError::none)
+    return false;
+  craft::apply_peer_verification(ctx, config, raft_resolve_tls_mode());
+  return true;
+}
+catch (const std::exception &e)
+{
+  raft::log_error() << "Could not apply the raft TLS policy: " << e.what();
+  return false;
 }
 
-/** Helper function to log certificate details */
-static void log_certificate_details(X509* cert, const char* cert_type)
+/** Build the acceptor context from the files as they are on disk. */
+static std::shared_ptr<struct st_VioSSLFd> raft_make_acceptor_ssl() noexcept
 {
-  char* subject = X509_NAME_oneline(X509_get_subject_name(cert), nullptr, 0);
-  char* issuer = X509_NAME_oneline(X509_get_issuer_name(cert), nullptr, 0);
-
-  craft::log_info() << "SSL " << cert_type << " certificate details:";
-  if (subject) {
-    craft::log_info() << "  Subject: " << subject;
-    OPENSSL_free(subject);
+  enum enum_ssl_init_error error= SSL_INITERR_NOERROR;
+  std::shared_ptr<struct st_VioSSLFd> vio_ssl{
+    new_VioSSLAcceptorFd(raft_tls_opt(raft_ssl_key), raft_tls_opt(raft_ssl_cert),
+                         raft_tls_opt(raft_ssl_ca), raft_tls_opt(raft_ssl_capath),
+                         raft_tls_opt(raft_ssl_cipher), &error,
+                         raft_tls_opt(raft_ssl_crl),
+                         raft_tls_opt(raft_ssl_crlpath), raft_tls_version,
+                         nullptr),
+    Raft_vio_ssl_deleter{}};
+  if (!vio_ssl) {
+    raft::log_error() << "Could not create VIO SSL for acceptor: " << error
+                      << sslGetErrString(error);
+    return {};
   }
-  if (issuer) {
-    craft::log_info() << "  Issuer: " << issuer;
-    OPENSSL_free(issuer);
-  }
-
-  // Log validity period
-  BIO* bio = BIO_new(BIO_s_mem());
-  if (bio) {
-    ASN1_TIME_print(bio, X509_get_notBefore(cert));
-    char* not_before = nullptr;
-    long len = BIO_get_mem_data(bio, &not_before);
-    if (not_before && len > 0) {
-      std::string not_before_str(not_before, size_t(len));
-      craft::log_info() << "  Valid from: " << not_before_str;
-    }
-    BIO_free(bio);
-  }
-
-  bio = BIO_new(BIO_s_mem());
-  if (bio) {
-    ASN1_TIME_print(bio, X509_get_notAfter(cert));
-    char* not_after = nullptr;
-    long len = BIO_get_mem_data(bio, &not_after);
-    if (not_after && len > 0) {
-      std::string not_after_str(not_after, size_t(len));
-      craft::log_info() << "  Valid until: " << not_after_str;
-    }
-    BIO_free(bio);
-  }
-
-  // Log serial number
-  ASN1_INTEGER* serial = X509_get_serialNumber(cert);
-  if (serial) {
-    BIGNUM* bn = ASN1_INTEGER_to_BN(serial, nullptr);
-    if (bn) {
-      char* serial_str = BN_bn2hex(bn);
-      if (serial_str) {
-        craft::log_info() << "  Serial: " << serial_str;
-        OPENSSL_free(serial_str);
-      }
-      BN_free(bn);
-    }
-  }
-}
-
-// Certificate verification callback with detailed diagnostics
-static int raft_ssl_verify_callback(int preverify_ok, X509_STORE_CTX *ctx)
-{
-  X509 *cert= X509_STORE_CTX_get_current_cert(ctx);
-  int err= X509_STORE_CTX_get_error(ctx);
-  int depth= X509_STORE_CTX_get_error_depth(ctx);
-
-  // Log certificate information
-  if (cert)
-  {
-    std::string subject= print_x509_name(X509_get_subject_name(cert));
-    std::string issuer= print_x509_name(X509_get_issuer_name(cert));
-    std::string cert_details= get_certificate_details(cert);
-
-    raft::log_info() << "Certificate at depth " << depth
-                    << " (preverify_ok=" << preverify_ok << ")";
-    log_certificate_details(cert, "server");
-  }
-  else
-  {
-    raft::log_info() << "No certificate at depth " << depth
-                    << " (preverify_ok=" << preverify_ok << ")";
-  }
-
-  // Log verification errors with detailed information
-  if (!preverify_ok)
-  {
-    const char *err_string= X509_verify_cert_error_string(err);
-    RAFT_LOG_DEBUG_F("raft_tls_verify")
-        << "Verification failed at depth " << depth << ", error " << err
-        << ": " << err_string;
-
-    // Log certificate chain for context
-    STACK_OF(X509) *chain= X509_STORE_CTX_get_chain(ctx);
-    if (chain)
-    {
-      int chain_len= sk_X509_num(chain);
-      RAFT_LOG_DEBUG_F("raft_tls_verify")
-          << "Certificate chain length: " << chain_len;
-      for (int i= 0; i < chain_len && i < 3; i++) // Limit to first 3 certs
-      {
-        X509 *chain_cert= sk_X509_value(chain, i);
-        if (chain_cert)
-        {
-          std::string chain_subject=
-              print_x509_name(X509_get_subject_name(chain_cert));
-          RAFT_LOG_DEBUG_F("raft_tls_verify")
-              << "Chain[" << i << "]: " << chain_subject;
-        }
-      }
-    }
-  }
-
-  /* Liberally accept connections if SSL is not configured to verify peers */
-  if (!raft_ssl_verify_server_cert)
-  {
-    return 1;
-  }
-
-  return preverify_ok;
+  if (!raft_apply_ssl_policy(vio_ssl->ssl_context))
+    return {};
+  return vio_ssl;
 }
 
 static void print_ssl_status(SSL *ssl)
@@ -739,6 +928,31 @@ craft::ClusterIoStream::Status Raft_tls_stream::ssl_op(int result,
   return Status::error;
 }
 
+/** Render a certificate time, e.g. "Apr  1 00:00:00 2020 GMT". Empty if
+    it cannot be rendered. */
+static std::string raft_tls_time_string(const ASN1_TIME *time) noexcept
+{
+  std::string result;
+  BIO *bio= time ? BIO_new(BIO_s_mem()) : nullptr;
+
+  if (!bio)
+  {
+    return result;
+  }
+  if (ASN1_TIME_print(bio, time))
+  {
+    char *data= nullptr;
+    const long len= BIO_get_mem_data(bio, &data);
+
+    if (data && len > 0)
+    {
+      result.assign(data, static_cast<size_t>(len));
+    }
+  }
+  BIO_free(bio);
+  return result;
+}
+
 void Raft_tls_stream::notify_SSL_info() noexcept
 {
   SSL *ssl = m_impl->ssl;
@@ -752,6 +966,8 @@ void Raft_tls_stream::notify_SSL_info() noexcept
       std::string subject;
       std::string issuer;
       std::string version;
+      std::string not_before;
+      std::string not_after;
 
       cipher = SSL_get_cipher(ssl);
       X509* ssl_cert = SSL_get_peer_certificate(ssl);
@@ -769,6 +985,8 @@ void Raft_tls_stream::notify_SSL_info() noexcept
           issuer = buf;
           OPENSSL_free(buf);
         }
+        not_before= raft_tls_time_string(X509_get0_notBefore(ssl_cert));
+        not_after= raft_tls_time_string(X509_get0_notAfter(ssl_cert));
         X509_free(ssl_cert);
       }
 
@@ -781,8 +999,35 @@ void Raft_tls_stream::notify_SSL_info() noexcept
 
       server_handlers->notify_SSL_info(server_handlers->context,
                                        this,
-                                       cipher_buf, issuer_buf,
-                                       subject_buf, version_buf);
+                                       cipher_buf, subject_buf,
+                                       issuer_buf, version_buf);
+
+      if (server_handlers->notify_TLS_details)
+      {
+        const craft::TlsMode mode= raft_resolve_tls_mode();
+        const char *const mode_name= craft::tls_mode_to_string(mode);
+        std::string verify;
+
+        /* Under encrypt the peer certificate is not verified, so there
+           is no result to report. */
+        if (mode == craft::TlsMode::verify_ca)
+        {
+          const long result= SSL_get_verify_result(ssl);
+          verify= (result == X509_V_OK)
+                      ? "OK"
+                      : X509_verify_cert_error_string(result);
+        }
+
+        rrp_const_buf_t mode_buf{mode_name, strlen(mode_name)};
+        rrp_const_buf_t verify_buf{verify.data(), verify.size()};
+        rrp_const_buf_t not_before_buf{not_before.data(), not_before.size()};
+        rrp_const_buf_t not_after_buf{not_after.data(), not_after.size()};
+
+        server_handlers->notify_TLS_details(server_handlers->context,
+                                            this,
+                                            mode_buf, verify_buf,
+                                            not_before_buf, not_after_buf);
+      }
     }
     catch(const std::exception& e)
     {
@@ -805,7 +1050,6 @@ struct Raft_tls_acceptor::Impl
   }
   craft::Address address;
   MYSQL_SOCKET socket;
-  std::shared_ptr<struct st_VioSSLFd> vio_ssl{};
 };
 
 Raft_tls_acceptor::Raft_tls_acceptor(std::unique_ptr<Impl> impl)
@@ -928,10 +1172,8 @@ try
     return {};
   }
 
-  /* No need to set up verify callback as shared vio_ssl is used for
-   * accepted connections and the verify callback is set up before
-   * starting to listen. */
-  impl->vio_ssl= m_impl->vio_ssl;
+  /* Read per connection, so that a reload applies to it. */
+  impl->vio_ssl= acceptor_ssl.get();
   if (!impl->vio_ssl)
   {
     raft::log_warn() << "Failed to accept, acceptor has no valid vio_ssl ";
@@ -1063,35 +1305,11 @@ try
     }
   }
 
-  enum enum_ssl_init_error error= SSL_INITERR_NOERROR;
-  impl->vio_ssl= std::shared_ptr<struct st_VioSSLFd>{
-    new_VioSSLAcceptorFd(raft_ssl_key, raft_ssl_cert, raft_ssl_ca,
-                         raft_ssl_capath, raft_ssl_cipher, &error, raft_ssl_crl,
-                         raft_ssl_crlpath, raft_tls_version, nullptr),
-    Raft_vio_ssl_deleter{}};
-  if (!impl->vio_ssl) {
-    raft::log_error() << "Could not create VIO SSL for acceptor: " << error
-                      << sslGetErrString(error);
-    return {};
-  }
-  switch (raft_have_ssl)
   {
-  case RAFT_HAVE_SSL_YES:
-  {
-    SSL_CTX_set_verify(impl->vio_ssl->ssl_context,
-                       raft_ssl_verify_server_cert ?
-                         SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT : SSL_VERIFY_PEER,
-                       raft_ssl_verify_callback);
-    break;
-  }
-  case RAFT_HAVE_SSL_NO:
-  case RAFT_HAVE_SSL_DISABLED:
-    SSL_CTX_set_verify(impl->vio_ssl->ssl_context, SSL_VERIFY_NONE,
-                       raft_ssl_verify_callback);
-    break;
-  default:
-    /* Unknown wsrep_ssl_mode, not changing SSL verify mode */
-    break;
+    std::shared_ptr<struct st_VioSSLFd> vio_ssl= raft_make_acceptor_ssl();
+    if (!vio_ssl)
+      return {};
+    acceptor_ssl.set(std::move(vio_ssl));
   }
 
   // Start listening for connections
@@ -1226,11 +1444,18 @@ try
     }
   }
 
+  /* raft_ssl_client_cert and raft_ssl_client_key, when either is set,
+     replace the pair the node presents on connections it accepts. */
+  const bool client_pair= !raft_tls_option_unset(raft_ssl_client_cert) ||
+                          !raft_tls_option_unset(raft_ssl_client_key);
   enum enum_ssl_init_error error= SSL_INITERR_NOERROR;
   impl->vio_ssl= std::shared_ptr<struct st_VioSSLFd>{
-      new_VioSSLConnectorFd(raft_ssl_key, raft_ssl_cert, raft_ssl_ca,
-                            raft_ssl_capath, raft_ssl_cipher, &error,
-                            raft_ssl_crl, raft_ssl_crlpath),
+      new_VioSSLConnectorFd(
+          raft_tls_opt(client_pair ? raft_ssl_client_key : raft_ssl_key),
+          raft_tls_opt(client_pair ? raft_ssl_client_cert : raft_ssl_cert),
+          raft_tls_opt(raft_ssl_ca), raft_tls_opt(raft_ssl_capath),
+          raft_tls_opt(raft_ssl_cipher), &error, raft_tls_opt(raft_ssl_crl),
+          raft_tls_opt(raft_ssl_crlpath)),
       Raft_vio_ssl_deleter{}};
   if (!impl->vio_ssl)
   {
@@ -1244,28 +1469,8 @@ try
   wolfSSL_SetIOSend(impl->vio_ssl->ssl_context, raft_wolfssl_send);
 #endif /* HAVE_WOLFSSL */
 
-  switch (raft_have_ssl)
-  {
-  case RAFT_HAVE_SSL_YES:
-  {
-    if (raft_ssl_verify_server_cert)
-    {
-      SSL_CTX_set_verify(impl->vio_ssl->ssl_context,
-                         SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
-                         raft_ssl_verify_callback);
-      break;
-    }
-  }
-  /* fallthrough */
-  case RAFT_HAVE_SSL_NO:
-  case RAFT_HAVE_SSL_DISABLED:
-    SSL_CTX_set_verify(impl->vio_ssl->ssl_context, SSL_VERIFY_NONE,
-                       raft_ssl_verify_callback);
-    break;
-  default:
-    /* Unknown wsrep_ssl_mode, not changing SSL verify mode */
-    break;
-  }
+  if (!raft_apply_ssl_policy(impl->vio_ssl->ssl_context))
+    return {};
 
   impl->ssl= SSL_new(impl->vio_ssl->ssl_context);
   if (!impl->ssl)
@@ -1284,13 +1489,43 @@ catch (const std::exception& e)
    return {};
 }
 
+bool raft_reload_ssl() noexcept
+{
+  if (raft_resolve_tls_mode() == craft::TlsMode::disabled)
+  {
+    raft::log_error() << "Cannot reload TLS material: raft_tls_mode is "
+                         "'disabled', so cluster connections do not use TLS";
+    return false;
+  }
+
+  /* Never install material that cannot deliver the mode. */
+  if (!raft_check_tls_config())
+    return false;
+
+  /* Initiated connections build their context in connect(), so only the
+     acceptor context needs replacing. */
+  std::shared_ptr<struct st_VioSSLFd> vio_ssl= raft_make_acceptor_ssl();
+  if (!vio_ssl)
+  {
+    raft::log_error() << "Failed to reload raft TLS material. The material "
+                         "in force is kept.";
+    return false;
+  }
+  acceptor_ssl.set(std::move(vio_ssl));
+  raft::log_info() << "Raft TLS material reloaded";
+  return true;
+}
+
+void raft_release_tls_material() noexcept
+{
+  acceptor_ssl.set(nullptr);
+}
+
 static craft::TcpStreamFactory tcp_factory{};
 static Raft_tls_factory tls_factory{};
 craft::ClusterIoStreamFactory &get_raft_stream_factory()
 {
-  // If no ssl or ssl is disabled use tcp
-  if (raft_have_ssl == RAFT_HAVE_SSL_NO || raft_have_ssl == RAFT_HAVE_SSL_DISABLED)
+  if (raft_resolve_tls_mode() == craft::TlsMode::disabled)
     return tcp_factory;
-  else
-    return tls_factory;
+  return tls_factory;
 }

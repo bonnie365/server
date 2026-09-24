@@ -1,0 +1,8 @@
+[disabled]
+loose-raft-tls-mode=DISABLED
+
+[encrypt]
+loose-raft-tls-mode=ENCRYPT
+
+[verify_ca]
+loose-raft-tls-mode=VERIFY_CA

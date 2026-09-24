@@ -669,6 +669,50 @@ int Raft_replication_server_manager::set_variable(const std::string &variable_na
   }
 }
 
+int Raft_replication_server_manager::reload_ssl()
+{
+  operation_monitor.enter();
+
+  SCOPE_EXIT([] { operation_monitor.leave(); });
+
+  if (!is_process_running())
+  {
+    raft::log_warn()
+        << "Cannot reload TLS material: Raft server process not running";
+    return ENOTCONN;
+  }
+
+  if (!write_to_process("RELOAD_SSL\n"))
+  {
+    raft::log_warn() << "Failed to write RELOAD_SSL command to process";
+    return EPIPE;
+  }
+
+  std::string response= read_from_process();
+  if (response.empty())
+  {
+    raft::log_warn() << "No response from process for RELOAD_SSL command";
+    return ENODATA;
+  }
+
+  // Parse response: expecting "OK: ..." or "ERROR: ..."
+  if (response.find("OK") == 0)
+  {
+    return 0;
+  }
+  else if (response.find("ERROR") == 0)
+  {
+    raft::log_warn() << "Error reloading TLS material: " << response;
+    return EINVAL;
+  }
+  else
+  {
+    raft::log_warn() << "Unexpected response from RELOAD_SSL command: "
+                     << response;
+    return EPROTO;
+  }
+}
+
 int Raft_replication_server_manager::get_used_encryption_keys(
     std::vector<std::pair<long long, long long>> &out)
 {
@@ -1435,21 +1479,28 @@ std::string Raft_replication_server_manager::serialize_start_params(
   oss << " bootstrap_seqno=" << params.bootstrap_seqno;
 
   // SSL/TLS parameters
-  oss << " have_ssl=" << params.have_ssl;
+  oss << " tls_mode=" << params.tls_mode;
   if (!params.ssl_key.empty())
     oss << " ssl_key=" << params.ssl_key;
   if (!params.ssl_cert.empty())
     oss << " ssl_cert=" << params.ssl_cert;
+  if (!params.ssl_client_key.empty())
+    oss << " ssl_client_key=" << params.ssl_client_key;
+  if (!params.ssl_client_cert.empty())
+    oss << " ssl_client_cert=" << params.ssl_client_cert;
   if (!params.ssl_ca.empty())
     oss << " ssl_ca=" << params.ssl_ca;
   if (!params.ssl_ca_path.empty())
     oss << " ssl_ca_path=" << params.ssl_ca_path;
+  if (!params.ssl_crl.empty())
+    oss << " ssl_crl=" << params.ssl_crl;
+  if (!params.ssl_crl_path.empty())
+    oss << " ssl_crl_path=" << params.ssl_crl_path;
   oss << " tls_version=" << params.tls_version;
   if (!params.ssl_cipher.empty())
     oss << " ssl_cipher=" << params.ssl_cipher;
   if (!params.ssl_ciphersuites.empty())
     oss << " ssl_ciphersuites=" << params.ssl_ciphersuites;
-  oss << " ssl_verify_server_cert=" << params.ssl_verify_server_cert;
   oss << " ssl_verify_depth=" << params.ssl_verify_depth;
   oss << " ssl_verbose=" << params.ssl_verbose;
   oss << " raft_log_durability=" << params.log_durability;
@@ -1746,6 +1797,11 @@ int raft_server_set_variable(const std::string &variable_name,
                        const std::string &value)
 {
   return Raft_replication_server_manager::set_variable(variable_name, value);
+}
+
+int raft_server_reload_ssl()
+{
+  return Raft_replication_server_manager::reload_ssl();
 }
 
 std::string Raft_replication_server_manager::get_status_json()

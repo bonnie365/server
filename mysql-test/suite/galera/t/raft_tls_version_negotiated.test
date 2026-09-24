@@ -1,0 +1,38 @@
+#
+# raft_tls_version limits the protocol the cluster connections negotiate.
+# Each combination configures one version, and every TLS connection must
+# report that version in INFORMATION_SCHEMA.WSREP_CONNECTIONS.
+#
+--source include/have_raft_plugin.inc
+--source include/have_openssl.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1);
+
+--let $i= 2
+while ($i)
+{
+  --connection node_$i
+  --let $wait_condition = SELECT COUNT(*) > 0 FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS WHERE connection_scheme = 'ssl'
+  --source include/wait_condition.inc
+
+  SELECT @@GLOBAL.raft_tls_version IN ('TLSv1.2','TLSv1.3') AS expect_1;
+  SELECT COUNT(*) AS expect_0
+  FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+  WHERE connection_scheme = 'ssl'
+    AND certificate_version <> @@GLOBAL.raft_tls_version;
+
+  --dec $i
+}
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 1 FROM t1
+--source include/wait_condition.inc
+
+--connection node_1
+DROP TABLE t1;

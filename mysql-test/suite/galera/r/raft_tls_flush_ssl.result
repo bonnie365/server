@@ -1,0 +1,58 @@
+connection node_2;
+connection node_1;
+connection node_1;
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1);
+connection node_2;
+#
+# Nothing is revoked yet, so FLUSH SSL simply reloads the same material
+# and the cluster carries on.
+#
+FLUSH SSL;
+connection node_1;
+INSERT INTO t1 VALUES (2);
+connection node_2;
+SELECT COUNT(*) AS expect_2 FROM t1;
+expect_2
+2
+include/assert_grep.inc [node 2 plugin reloaded its TLS material]
+include/assert_grep.inc [node 2 raft server reloaded its SSL context]
+#
+# Now revoke node 1's certificate by replacing the list on disk, and put
+# it in force on node 2 with FLUSH SSL. Nothing restarts.
+#
+connection node_2;
+FLUSH SSL;
+# Node 2 rebuilds its cluster connections with the reloaded list.
+SET SESSION wsrep_sync_wait=0;
+SET GLOBAL wsrep_provider_options='gmcast.isolate=1';
+SET GLOBAL wsrep_provider_options='gmcast.isolate=0';
+include/assert_grep.inc [node 2 rejects the certificate revoked while it was running]
+#
+# Put the unrevoked list back and reload again, so the cluster recovers
+# without a restart either.
+#
+FLUSH SSL;
+connection node_1;
+SET SESSION wsrep_sync_wait=0;
+SET SESSION wsrep_sync_wait=DEFAULT;
+INSERT INTO t1 VALUES (3);
+connection node_2;
+SET SESSION wsrep_sync_wait=DEFAULT;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+# Material that cannot be loaded is refused; the node keeps what it had.
+FLUSH SSL;
+ERROR HY000: Failed to refresh WSREP SSL.
+#
+# The refused reload left the cluster running.
+#
+connection node_1;
+INSERT INTO t1 VALUES (4);
+connection node_2;
+SELECT COUNT(*) AS expect_4 FROM t1;
+expect_4
+4
+connection node_1;
+DROP TABLE t1;

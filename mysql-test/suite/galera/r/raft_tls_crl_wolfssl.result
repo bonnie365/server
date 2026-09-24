@@ -1,0 +1,7 @@
+connection node_2;
+connection node_1;
+connection node_2;
+connection node_1;
+FOUND 1 /raft_ssl_crl and raft_ssl_crlpath are not supported in a server built with wolfSSL/ in raft_tls_crl_wolfssl.log
+FOUND 1 /raft_ssl_crl and raft_ssl_crlpath are not supported in a server built with wolfSSL/ in raft_tls_crl_wolfssl.log
+connection node_2;

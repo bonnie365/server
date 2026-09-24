@@ -1,0 +1,67 @@
+connection node_2;
+connection node_1;
+connection node_1;
+#
+# Ordinary paths carry none of this, so the cluster is unaffected.
+#
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+connection node_1;
+DROP TABLE t1;
+connection node_2;
+connection node_1;
+#
+# A command separator in a path. Were it carried through, the rest
+# of the value would be a command of its own.
+#
+FOUND 1 /raft_ssl_ca holds an illegal character/ in raft_tls_shell_safe.log
+#
+# Command substitution in a path.
+#
+FOUND 1 /raft_ssl_cert holds an illegal character/ in raft_tls_shell_safe.log
+#
+# A quote, which would end the quoting of any value that was
+# quoted and begin something else.
+#
+FOUND 1 /raft_ssl_crl holds an illegal character/ in raft_tls_shell_safe.log
+#
+# A space, which needs no shell at all: it would become an extra
+# parameter of the raft server process.
+#
+FOUND 1 /raft_ssl_capath holds an illegal character/ in raft_tls_shell_safe.log
+#
+# A pipe, which would start a second command and feed it the
+# first one's output.
+#
+FOUND 1 /raft_ssl_crlpath holds an illegal character/ in raft_tls_shell_safe.log
+#
+# The check runs whatever the mode, because the values are handed
+# on whether the mode uses them or not.
+#
+FOUND 1 /raft_ssl_ca holds an illegal character/ in raft_tls_shell_safe.log
+#
+# A cipher list needs punctuation a path does not, and keeps it.
+#
+FOUND 1 /ssl_ca '.*no_such_ca.pem' and ssl_ca_path '' cannot be loaded/ in raft_tls_shell_safe.log
+#
+# It stops short of anything a shell would act on, all the same.
+#
+include/assert_grep.inc [a legal cipher list was not objected to]
+FOUND 1 /raft_ssl_ciphersuites holds an illegal character/ in raft_tls_shell_safe.log
+#
+# With the configuration clean again, node 2 rejoins.
+#
+connection node_2;
+connection node_1;
+CREATE TABLE t2 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t2 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t2;
+expect_3
+3
+connection node_1;
+DROP TABLE t2;

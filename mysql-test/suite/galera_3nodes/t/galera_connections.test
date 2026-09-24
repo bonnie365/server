@@ -1,4 +1,6 @@
 --source include/galera_cluster.inc
+--let $raft_skip_reason = Galera SSL test, raft TLS has its own raft_tls tests
+--source include/not_raft_plugin.inc
 --let $galera_version=26.4.23
 source ../wsrep/include/check_galera_version.inc;
 

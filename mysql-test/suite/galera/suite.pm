@@ -121,6 +121,11 @@ sub skip_combinations {
   $skip{'t/galera_sst_cn_injection.test'} = 'does not work with OpenSSL <= 1.1.1'
     unless $openssl_ver ge "3.0.0";
 
+  # A raft node built with wolfSSL refuses to start with a revocation list.
+  foreach my $t ('raft_tls_crl', 'raft_tls_crl_expired', 'raft_tls_flush_ssl') {
+    $skip{"t/$t.test"} = 'Needs OpenSSL' unless $openssl_ver;
+  }
+
   $skip{'include/have_pkill.inc'} = "Need 'pkill' utility"
             unless which("pkill");
 

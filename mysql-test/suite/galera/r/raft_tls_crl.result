@@ -1,0 +1,25 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SHOW VARIABLES LIKE 'raft_ssl_crl';
+Variable_name	Value
+raft_ssl_crl	MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crl
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+include/assert_grep.inc [node 1 raft server loaded the revocation list]
+include/assert_grep.inc [node 2 raft server loaded the revocation list]
+include/assert_grep.inc [node 2 state transfer was given the revocation list]
+# A node whose list revokes its peer does not join.
+connection node_2;
+connection node_1;
+include/assert_grep.inc [node 2 rejects the revoked certificate of its peer]
+#
+# With the unrevoked list again, node 2 rejoins.
+#
+connection node_2;
+connection node_1;
+DROP TABLE t1;

@@ -17,6 +17,9 @@ wsrep-provider=@ENV.WSREP_PROVIDER
 wsrep-sync-wait=15
 loose-raft-election-timeout=10000
 loose-raft-bind-address=127.0.0.1
+loose-raft-ssl-ca=@ENV.MYSQL_TEST_DIR/std_data/cacert.pem
+loose-raft-ssl-cert=@ENV.MYSQL_TEST_DIR/std_data/server-cert.pem
+loose-raft-ssl-key=@ENV.MYSQL_TEST_DIR/std_data/server-key.pem
 
 [mysqld.1]
 wsrep-on=1

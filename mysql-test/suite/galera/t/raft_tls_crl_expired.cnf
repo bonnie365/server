@@ -1,0 +1,14 @@
+!include ../galera_2nodes.cnf
+
+[mysqld]
+loose-raft-tls-mode=VERIFY_CA
+loose-raft-ssl-ca=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crt
+loose-raft-ssl-crl=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crl
+
+[mysqld.1]
+loose-raft-ssl-key=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.1.key
+loose-raft-ssl-cert=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.1.crt
+
+[mysqld.2]
+loose-raft-ssl-key=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.2.key
+loose-raft-ssl-cert=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.2.crt

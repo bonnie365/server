@@ -2563,9 +2563,11 @@ struct raft_sst_opts_t {
 
 // Structure to hold parsed SSL options
 struct raft_ssl_opts_t {
-  std::string have_ssl;
+  std::string tls_mode;
   std::string ssl_key;
   std::string ssl_cert;
+  std::string ssl_client_key;
+  std::string ssl_client_cert;
   std::string ssl_ca;
   std::string ssl_capath;
   std::string ssl_cipher;
@@ -2574,7 +2576,6 @@ struct raft_ssl_opts_t {
   std::string tls_version;
   std::string ssl_ciphersuites;
   std::string ssl_verify_depth;
-  std::string ssl_verify_server_cert;
   std::string ssl_verbose;
 };
 
@@ -2604,12 +2605,16 @@ static my_bool raft_ssl_get_one_option(const struct my_option *opt,
   if (!ssl_opts || !argument)
     return 0;
 
-  if (strcmp(opt->name, "raft-have-ssl") == 0)
-    ssl_opts->have_ssl= argument;
+  if (strcmp(opt->name, "raft-tls-mode") == 0)
+    ssl_opts->tls_mode= argument;
   else if (strcmp(opt->name, "raft-ssl-key") == 0)
     ssl_opts->ssl_key= argument;
   else if (strcmp(opt->name, "raft-ssl-cert") == 0)
     ssl_opts->ssl_cert= argument;
+  else if (strcmp(opt->name, "raft-ssl-client-key") == 0)
+    ssl_opts->ssl_client_key= argument;
+  else if (strcmp(opt->name, "raft-ssl-client-cert") == 0)
+    ssl_opts->ssl_client_cert= argument;
   else if (strcmp(opt->name, "raft-ssl-ca") == 0)
     ssl_opts->ssl_ca= argument;
   else if (strcmp(opt->name, "raft-ssl-capath") == 0)
@@ -2626,12 +2631,63 @@ static my_bool raft_ssl_get_one_option(const struct my_option *opt,
     ssl_opts->ssl_ciphersuites= argument;
   else if (strcmp(opt->name, "raft-ssl-verify-depth") == 0)
     ssl_opts->ssl_verify_depth= argument;
-  else if (strcmp(opt->name, "raft-ssl-verify-server-cert") == 0)
-    ssl_opts->ssl_verify_server_cert= argument;
   else if (strcmp(opt->name, "raft-ssl-verbose") == 0)
     ssl_opts->ssl_verbose= argument;
 
   return 0;
+}
+
+/* The raft SST values go into a command that a shell runs, so each value
+   may hold only characters the shell reads as data. */
+static bool raft_sst_alnum(const unsigned char c)
+{
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+         (c >= 'A' && c <= 'Z');
+}
+
+/** A keyword or a number. */
+static bool raft_sst_word_char(const unsigned char c)
+{
+  return raft_sst_alnum(c) || c == '-' || c == '_';
+}
+
+static bool raft_sst_path_char(const unsigned char c)
+{
+  return raft_sst_word_char(c) || c == '.' || c == '/';
+}
+
+/** Protocol names, for example "TLSv1.2,TLSv1.3". */
+static bool raft_sst_version_char(const unsigned char c)
+{
+  return raft_sst_alnum(c) || c == '.' || c == ',';
+}
+
+static bool raft_sst_cipher_char(const unsigned char c)
+{
+  return raft_sst_path_char(c) || c == ':' || c == '+' || c == '!' ||
+         c == '@' || c == '=' || c == ',';
+}
+
+typedef bool (*raft_sst_char_pred)(const unsigned char);
+
+static bool raft_sst_value_is_safe(const char *option,
+                                   const std::string &value,
+                                   raft_sst_char_pred allowed)
+{
+  for (size_t i= 0; i < value.length(); i++)
+  {
+    const unsigned char c= (unsigned char) value[i];
+
+    if (!allowed(c))
+    {
+      WSREP_ERROR("Illegal character in %s at position %zu: 0x%02x. The "
+                  "value is passed to the state transfer command, which "
+                  "cannot quote it. State transfer refused.",
+                  option, i, (unsigned) c);
+      return false;
+    }
+  }
+  return true;
 }
 
 static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
@@ -2654,13 +2710,20 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
   // Define options for raft SSL parameters. Note that we
   // use the Raft configuration.
   struct my_option raft_ssl_options[]= {
-      {"raft-have-ssl", 0, "SSL mode for Raft plugin", 0,
+      {"raft-tls-mode", 0,
+       "TLS mode for Raft plugin: DISABLED, ENCRYPT or VERIFY_CA", 0,
        0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {"raft-ssl-key", 0, "SSL key file for Raft plugin",
        0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {"raft-ssl-cert", 0,
        "SSL certificate file for Raft plugin", 0, 0, 0, GET_STR,
        REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
+      {"raft-ssl-client-key", 0,
+       "SSL key file for connections the Raft plugin initiates", 0, 0, 0,
+       GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
+      {"raft-ssl-client-cert", 0,
+       "SSL certificate file for connections the Raft plugin initiates", 0,
+       0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {"raft-ssl-ca", 0, "SSL CA file for Raft plugin", 0,
        0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {"raft-ssl-capath", 0,
@@ -2682,9 +2745,6 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
       {"raft-ssl-verify-depth", 0,
        "Maximum depth for certificate chain verification.", 0, 0, 0, GET_STR,
        REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
-      {"raft-ssl-verify-server-cert", 0,
-       "Verify that the peer's certificate hostname matches the connection hostname.",
-       0, 0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {"raft-ssl-verbose", 0, "SSL verbose mode for Raft plugin", 0,
        0, 0, GET_STR, REQUIRED_ARG, 0, 0, 0, 0, 0, &ssl_opts},
       {0, 0, 0, 0, 0, 0, GET_NO_ARG, NO_ARG, 0, 0, 0, 0, 0, 0}};
@@ -2711,6 +2771,38 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
       return err;
   }
 
+  /* Refuse the transfer rather than drop an option: a dropped TLS option
+     is a silent downgrade. */
+  const struct
+  {
+    const char *option;
+    const std::string *value;
+    raft_sst_char_pred allowed;
+  } tls_values[]= {
+      {"raft-tls-mode", &ssl_opts.tls_mode, raft_sst_word_char},
+      {"raft-ssl-key", &ssl_opts.ssl_key, raft_sst_path_char},
+      {"raft-ssl-cert", &ssl_opts.ssl_cert, raft_sst_path_char},
+      {"raft-ssl-client-key", &ssl_opts.ssl_client_key, raft_sst_path_char},
+      {"raft-ssl-client-cert", &ssl_opts.ssl_client_cert, raft_sst_path_char},
+      {"raft-ssl-ca", &ssl_opts.ssl_ca, raft_sst_path_char},
+      {"raft-ssl-capath", &ssl_opts.ssl_capath, raft_sst_path_char},
+      {"raft-ssl-cipher", &ssl_opts.ssl_cipher, raft_sst_cipher_char},
+      {"raft-ssl-crl", &ssl_opts.ssl_crl, raft_sst_path_char},
+      {"raft-ssl-crlpath", &ssl_opts.ssl_crlpath, raft_sst_path_char},
+      {"raft-tls-version", &ssl_opts.tls_version, raft_sst_version_char},
+      {"raft-ssl-ciphersuites", &ssl_opts.ssl_ciphersuites,
+       raft_sst_cipher_char},
+      {"raft-ssl-verify-depth", &ssl_opts.ssl_verify_depth,
+       raft_sst_word_char},
+      {"raft-ssl-verbose", &ssl_opts.ssl_verbose, raft_sst_word_char},
+  };
+
+  for (const auto &v : tls_values)
+  {
+    if (!raft_sst_value_is_safe(v.option, *v.value, v.allowed))
+      return 1;
+  }
+
   // Build command string from parsed values
   if (!sst_opts.retry_loops.empty())
   {
@@ -2726,16 +2818,9 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
     cmd+= sst_opts.bind_address;
     cmd+= " ";
   }
-  cmd+= "--have-ssl ";
-  if (!ssl_opts.have_ssl.empty())
-  {
-    cmd+= ssl_opts.have_ssl;
-  }
-  else
-  {
-    /* RAFT cluster uses SSL by default */
-    cmd+= "YES";
-  }
+  /* Unset means VERIFY_CA, the default of raft_tls_mode. */
+  cmd+= "--tls-mode ";
+  cmd+= ssl_opts.tls_mode.empty() ? "VERIFY_CA" : ssl_opts.tls_mode;
   cmd+= " ";
   if (!ssl_opts.ssl_key.empty())
   {
@@ -2749,6 +2834,18 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
     cmd+= ssl_opts.ssl_cert;
     cmd+= " ";
   }
+  if (!ssl_opts.ssl_client_key.empty())
+  {
+    cmd+= "--ssl-client-key ";
+    cmd+= ssl_opts.ssl_client_key;
+    cmd+= " ";
+  }
+  if (!ssl_opts.ssl_client_cert.empty())
+  {
+    cmd+= "--ssl-client-cert ";
+    cmd+= ssl_opts.ssl_client_cert;
+    cmd+= " ";
+  }
   if (!ssl_opts.ssl_ca.empty())
   {
     cmd+= "--ssl-ca ";
@@ -2757,7 +2854,7 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
   }
   if (!ssl_opts.ssl_capath.empty())
   {
-    cmd+= "--ssl-capath ";
+    cmd+= "--ssl-ca-path ";
     cmd+= ssl_opts.ssl_capath;
     cmd+= " ";
   }
@@ -2775,7 +2872,7 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
   }
   if (!ssl_opts.ssl_crlpath.empty())
   {
-    cmd+= "--ssl-crlpath ";
+    cmd+= "--ssl-crl-path ";
     cmd+= ssl_opts.ssl_crlpath;
     cmd+= " ";
   }
@@ -2791,24 +2888,16 @@ static int scan_raft_opts(int *argc, char ***argv, std::string &cmd)
     cmd+= ssl_opts.ssl_ciphersuites;
     cmd+= " ";
   }
-  if (!ssl_opts.ssl_verify_server_cert.empty())
-  {
-    cmd+= "--ssl-verify-server-cert ";
-    cmd+= ssl_opts.ssl_verify_server_cert;
-    cmd+= " ";
-  }
   if (!ssl_opts.ssl_verify_depth.empty())
   {
     cmd+= "--ssl-verify-depth ";
     cmd+= ssl_opts.ssl_verify_depth;
     cmd+= " ";
   }
-  if (!ssl_opts.ssl_verbose.empty())
-  {
-    cmd+= "--ssl-verbose ";
-    cmd+= ssl_opts.ssl_verbose;
-    cmd+= " ";
-  }
+  /* Unset means 0, the default of raft_ssl_verbose. */
+  cmd+= "--ssl-verbose ";
+  cmd+= ssl_opts.ssl_verbose.empty() ? "0" : ssl_opts.ssl_verbose;
+  cmd+= " ";
   return 0;
 }
 

@@ -18,6 +18,7 @@
 #include "sql_plugin.h"                         /* wsrep_plugins_pre_init() */
 #include "my_global.h"
 #include "wsrep_server_state.h"
+#include "wsrep_provider_raft.h"
 #include "wsrep_status.h"
 
 #include "mariadb.h"
@@ -2011,6 +2012,9 @@ bool wsrep_reload_ssl()
 {
   try
   {
+    if (Wsrep_provider_raft *raft= get_provider_raft())
+      return raft->reload_ssl() != wsrep::provider::success;
+
     std::string opts= Wsrep_server_state::instance().provider().options();
     if (opts.find("socket.ssl_reload") == std::string::npos)
     {

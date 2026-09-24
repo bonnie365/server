@@ -67,7 +67,8 @@ craft::TcpConnection::TcpConnection(ClusterIoServiceImpl& io_service,
   , bytes_sent_()
   , recv_header_()
   , recv_buffer_()
-  , uri_parser_(std::make_unique<UriParser>(io_service_.rest_, io_service.get_cluster_name()))
+  , uri_parser_(std::make_unique<UriParser>(io_service_.rest_,
+      io_service.get_cluster_name()))
   , rpc_parser_(std::make_unique<RpcParser>(io_service_.rpc_dispatch_))
   , parser_(uri_parser_.get())
   , services_()

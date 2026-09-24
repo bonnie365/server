@@ -885,15 +885,18 @@ ServerManagerStartParams Raft_replication_service::make_start_params(const std::
       0, // bootstrap_seqno - set explicitly in bootstrap() when needed
 
       // SSL/TLS parameters
-      (raft_have_ssl == RAFT_HAVE_SSL_YES) ? true : false,
+      craft::tls_mode_to_string(raft_resolve_tls_mode()),
       raft_ssl_key ? std::string(raft_ssl_key) : std::string(),
       raft_ssl_cert ? std::string(raft_ssl_cert) : std::string(),
+      raft_ssl_client_key ? std::string(raft_ssl_client_key) : std::string(),
+      raft_ssl_client_cert ? std::string(raft_ssl_client_cert) : std::string(),
       raft_ssl_ca ? std::string(raft_ssl_ca) : std::string(),
       raft_ssl_capath ? std::string(raft_ssl_capath) : std::string(),
-      raft_tls_version,
+      raft_ssl_crl ? std::string(raft_ssl_crl) : std::string(),
+      raft_ssl_crlpath ? std::string(raft_ssl_crlpath) : std::string(),
+      raft_tls_version_list(raft_tls_version),
       raft_ssl_cipher ? std::string(raft_ssl_cipher) : std::string(),
       raft_ssl_ciphersuites ? std::string(raft_ssl_ciphersuites) : std::string(),
-      (raft_ssl_verify_server_cert == TRUE) ? true : false,
       raft_ssl_verify_depth,
       raft_ssl_verbose,
       raft_log_durability[raft_log_durability_names],

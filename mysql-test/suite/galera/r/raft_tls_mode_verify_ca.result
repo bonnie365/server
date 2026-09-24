@@ -1,0 +1,21 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SHOW VARIABLES LIKE 'raft_tls_mode';
+Variable_name	Value
+raft_tls_mode	VERIFY_CA
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+include/assert_grep.inc [node 1 plugin runs in the configured verify_ca mode]
+include/assert_grep.inc [node 1 raft server received the mode explicitly]
+include/assert_grep.inc [node 1 raft server verifies peer certificates strictly]
+include/assert_grep.inc [node 1 raft server initialized an SSL context]
+include/assert_grep.inc [node 2 raft server received the mode explicitly]
+include/assert_grep.inc [node 1 logs no unauthenticated mode warning]
+include/assert_grep.inc [node 2 logs no unauthenticated mode warning]
+connection node_1;
+DROP TABLE t1;

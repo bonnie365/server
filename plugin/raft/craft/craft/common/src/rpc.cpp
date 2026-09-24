@@ -49,6 +49,12 @@ const char* craft::Rpc::type_str(craft::Rpc::type_id type)
   case request_vote_result:
     ret = "rvr";
     break;
+  case pre_vote_call:
+    ret = "pvc";
+    break;
+  case pre_vote_result:
+    ret = "pvr";
+    break;
   case register_admin_call:
     ret = "rac";
     break;

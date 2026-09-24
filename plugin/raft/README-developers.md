@@ -75,6 +75,11 @@ If there is a need to work with Craft git repository,
 the alternate location can be specified with
 `-DRAFT_CRAFT=<path>` CMake option.
 
+A build with `-DRAFT_CRAFT` does not support wolfSSL (`-DWITH_SSL=bundled`).
+Use `-DWITH_SSL=system` instead. The external repository also builds
+the Raft Server, which uses the system OpenSSL. The wolfSSL headers
+given to the Raft Plugin then conflict with the OpenSSL headers.
+
 ## Testing
 
 ### MTR

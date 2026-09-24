@@ -1,0 +1,42 @@
+connection node_2;
+connection node_1;
+connection node_2;
+connection node_1;
+#
+# No CA to validate the peer against: without one the system certificate
+# store would be used and any publicly signed certificate would pass.
+#
+FOUND 1 /TLS mode 'verify_ca' validates the peer certificate against a CA/ in raft_tls_mode_verify_ca_incomplete.log
+#
+# No certificate of its own to present: the far end requires one, so
+# every connection this node takes part in would fail.
+#
+FOUND 1 /TLS mode 'verify_ca' requires a certificate on both ends/ in raft_tls_mode_verify_ca_incomplete.log
+# A CA file that cannot be read.
+FOUND 1 /ssl_ca '.*no_such_ca.pem' and ssl_ca_path '' cannot be loaded/ in raft_tls_mode_verify_ca_incomplete.log
+# A CA directory that cannot deliver a CA.
+FOUND 1 /ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate/ in raft_tls_mode_verify_ca_incomplete.log
+FOUND 1 /ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate/ in raft_tls_mode_verify_ca_incomplete.log
+# A revocation list directory that cannot deliver a list.
+FOUND 1 /ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get certificate CRL/ in raft_tls_mode_verify_ca_incomplete.log
+#
+# The state transfer channel refuses the same configurations: it shares
+# the TLS setup with the raft server, so it cannot be left weaker.
+#
+FOUND 1 /TLS mode 'verify_ca' validates the peer certificate against a CA/ in raft_tls_mode_verify_ca_incomplete.log
+FOUND 1 /TLS mode 'verify_ca' requires a certificate on both ends/ in raft_tls_mode_verify_ca_incomplete.log
+FOUND 1 /ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate/ in raft_tls_mode_verify_ca_incomplete.log
+FOUND 1 /ssl_ca '.*no_such_ca.pem' and ssl_ca_path '' cannot be loaded/ in raft_tls_mode_verify_ca_incomplete.log
+#
+# With the configuration complete again, node 2 starts and rejoins.
+#
+connection node_2;
+connection node_1;
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+connection node_1;
+DROP TABLE t1;

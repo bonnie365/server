@@ -1,0 +1,7 @@
+!include ../galera_2nodes.cnf
+
+[mysqld]
+loose-raft-tls-mode=ENCRYPT
+# The assertions read SSL context lines, logged only when verbose.
+loose-raft-ssl-verbose=1
+loose-raft-tls-version=TLSv1.3

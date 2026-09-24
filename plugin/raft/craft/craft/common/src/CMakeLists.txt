@@ -49,6 +49,7 @@ add_library(craft_common STATIC
   rpc_pipeline.cpp
   server_info.cpp
   segment_router.cpp
+  ssl_config.cpp
   state_id.cpp
   tcp_connection.cpp
   tcp_stream.cpp
@@ -81,6 +82,10 @@ target_link_libraries(craft_common
   ${CRAFT_BACKTRACE_LIBRARIES}
   pthread
   dl)
+
+# TLS context checks. The consumer links the TLS library to this target.
+add_library(craft_ssl_ctx STATIC ssl_context.cpp)
+target_link_libraries(craft_ssl_ctx PUBLIC craft_common_headers)
 
 # Library to get internal header in. Don't expect this to be stable.
 add_library(craft_internal_headers INTERFACE)

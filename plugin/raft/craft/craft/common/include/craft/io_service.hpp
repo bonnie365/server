@@ -482,7 +482,10 @@ public:
   /**
    * Return the cluster name configured for this IO service, if any.
    */
-  virtual std::optional<std::string> get_cluster_name() const { return std::nullopt; }
+  virtual std::optional<std::string> get_cluster_name() const
+  {
+    return std::nullopt;
+  }
 
   /**
    * Install (or, with a null argument, uninstall) a connection

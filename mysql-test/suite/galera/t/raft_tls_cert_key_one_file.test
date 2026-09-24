@@ -1,0 +1,106 @@
+#
+# VERIFY_CA with a certificate and its key in one file, named through
+# raft_ssl_cert alone on node 1 and raft_ssl_key alone on node 2. Every
+# channel reads both halves from that file.
+#
+--source include/have_raft_plugin.inc
+--source include/have_openssl.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+# Error log assertions need a log from this server run only.
+--source include/force_restart.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_3 FROM t1;
+
+--echo #
+--echo # Node 1 configured the file as a certificate, and the key was read from
+--echo # it too rather than being left missing.
+--echo #
+--let $assert_text= node 1 raft server read the certificate from the configured file
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: SSL context: Loading certificate from .*galera\.1\.pem
+--let $assert_match= raft-server: SSL context: Loading certificate from .*galera\.1\.pem
+--source include/assert_grep.inc
+
+--let $assert_text= node 1 raft server read the key from the same file
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: SSL context: Loading private key from .*galera\.1\.pem
+--let $assert_match= raft-server: SSL context: Loading private key from .*galera\.1\.pem
+--source include/assert_grep.inc
+
+--echo #
+--echo # Node 2 configured the same file as a key, and the certificate was read
+--echo # from it in turn.
+--echo #
+--let $assert_text= node 2 raft server read the key from the configured file
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= raft-server: SSL context: Loading private key from .*galera\.2\.pem
+--let $assert_match= raft-server: SSL context: Loading private key from .*galera\.2\.pem
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 raft server read the certificate from the same file
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= raft-server: SSL context: Loading certificate from .*galera\.2\.pem
+--let $assert_match= raft-server: SSL context: Loading certificate from .*galera\.2\.pem
+--source include/assert_grep.inc
+
+--echo #
+--echo # The key goes with the certificate, and both nodes checked that rather
+--echo # than finding out at the first handshake.
+--echo #
+--let $assert_text= node 1 raft server verified the key against the certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: SSL context: Certificate and private key loaded and verified
+--let $assert_match= raft-server: SSL context: Certificate and private key loaded and verified
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 raft server verified the key against the certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= raft-server: SSL context: Certificate and private key loaded and verified
+--let $assert_match= raft-server: SSL context: Certificate and private key loaded and verified
+--source include/assert_grep.inc
+
+--echo # The state transfer uses the configured file.
+--let $assert_text= node 2 state transfer used the configured file
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= SSL/TLS enabled in mode verify_ca with certificate: .*galera\.2\.pem
+--let $assert_match= SSL/TLS enabled in mode verify_ca with certificate: .*galera\.2\.pem
+--source include/assert_grep.inc
+
+--echo # No self-signed fallback and no failed validation.
+--let $assert_match=
+--let $assert_count= 0
+
+--let $assert_text= node 1 generated no self-signed certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= No certificate configured, generating self-signed certificate
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 generated no self-signed certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= No certificate configured, generating self-signed certificate
+--source include/assert_grep.inc
+
+--let $assert_text= node 1 rejected no peer certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= SSL certificate verification failed
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 rejected no peer certificate
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= SSL certificate verification failed
+--source include/assert_grep.inc
+
+--connection node_1
+DROP TABLE t1;

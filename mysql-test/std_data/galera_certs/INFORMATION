@@ -57,3 +57,60 @@ Node 2:
         -out galera.2.crt \
         -days 3650 \
         -extfile v3.ext
+galera.root.crl
+  Empty revocation list for galera.root, i.e. it revokes nothing. Needed
+  because X509_V_FLAG_CRL_CHECK_ALL requires a list to be present for every
+  CA in the chain: without one, validation fails rather than passes.
+  Regenerate with:
+    openssl ca -gencrl -keyfile galera.root.key -cert galera.root.crt \
+      -out galera.root.crl -config <ca.cnf> -crldays 7300
+
+galera.root.revoked.crl
+  The same list with galera.1 revoked, for checking that a revoked peer is
+  actually rejected. Regenerate by running "openssl ca -revoke galera.1.crt"
+  against the same CA database before -gencrl.
+
+ca_hashed/
+  The root certificate under the hashed name OpenSSL's directory lookup goes
+  by, for configurations that name a CA directory rather than a CA file. A
+  directory holding the certificate under its own name is not usable, which is
+  what 'openssl rehash' exists to fix; the file here is what that would
+  produce. Regenerate with:
+    mkdir -p ca_hashed
+    cp galera.root.crt ca_hashed/$(openssl x509 -hash -noout \
+      -in galera.root.crt).0
+
+galera.1.pem, galera.2.pem
+  The same key and certificate as galera.N.key and galera.N.crt, in one file,
+  for checking that a configuration naming one file for both is read the same
+  way on every channel. Regenerate with:
+    cat galera.1.key galera.1.crt > galera.1.pem
+    cat galera.2.key galera.2.crt > galera.2.pem
+
+galera.expired.crt, galera.expired.key
+  A key and certificate signed by the same root, whose validity period ended
+  on 1 April 2020. Nothing else is wrong with it: the chain is good and it is
+  not revoked, so expiry is the only reason to refuse it. Used by
+  raft_tls_expired_cert, where the node refuses to start on it. Regenerate
+  with:
+    openssl req -newkey rsa:4096 -nodes -keyout galera.expired.key \
+      -out galera.expired.csr \
+      -subj "/C=FI/ST=Helsinki/L=Helsinki/O=Galera/CN=galera.expired"
+    openssl x509 -req -in galera.expired.csr -CA galera.root.crt \
+      -CAkey galera.root.key -CAcreateserial \
+      -not_before 20200101000000Z -not_after 20200401000000Z \
+      -out galera.expired.crt
+  The explicit dates need OpenSSL 3.4 or later; with an older one use
+  "openssl ca -startdate/-enddate" against the CA database instead. Being
+  already expired, it never needs renewing.
+
+galera.root.expired.crl
+  A revocation list from the same root whose next update fell due on
+  1 April 2020. Nothing else is wrong with it: it is a well formed list,
+  correctly signed, and simply out of date. Used by raft_tls_crl_expired to
+  check that a stale list is refused rather than left to fail every
+  certificate in the chain at the first handshake. Regenerate with:
+    openssl ca -config <ca.cnf> -gencrl -out galera.root.expired.crl \
+      -crl_lastupdate 20200101000000Z -crl_nextupdate 20200401000000Z
+  The explicit dates need OpenSSL 3.4 or later. Being already out of date, it
+  never needs renewing.

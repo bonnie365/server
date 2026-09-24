@@ -31,6 +31,8 @@ class AppendEntriesCall;
 class AppendEntriesResult;
 class RequestVoteCall;
 class RequestVoteResult;
+class PreVoteCall;
+class PreVoteResult;
 class RegisterAdminCall;
 class RegisterAdminResult;
 class DeregisterAdminCall;
@@ -70,6 +72,14 @@ public:
     not_implemented();
   }
   virtual void visit(const std::shared_ptr<const RequestVoteResult>&)
+  {
+    not_implemented();
+  }
+  virtual void visit(const std::shared_ptr<const PreVoteCall>&)
+  {
+    not_implemented();
+  }
+  virtual void visit(const std::shared_ptr<const PreVoteResult>&)
   {
     not_implemented();
   }

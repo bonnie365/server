@@ -60,6 +60,15 @@ static ST_FIELD_INFO wsrep_connections_fields_info[]=
   Column ("certificate_issuer", Varchar(WSREP_CMP_BIG_LEN), NOT_NULL),
 #define CERTIFICATE_VERSION 7
   Column ("certificate_version", Varchar(WSREP_CMP_BIG_LEN), NOT_NULL),
+/* Raft only. Empty for a Galera connection. */
+#define TLS_MODE 8
+  Column ("tls_mode", Varchar(WSREP_CMP_TLS_MODE_LEN), NOT_NULL),
+#define CERTIFICATE_VERIFICATION 9
+  Column ("certificate_verification", Varchar(WSREP_CMP_BIG_LEN), NOT_NULL),
+#define CERTIFICATE_NOT_BEFORE 10
+  Column ("certificate_not_before", Varchar(WSREP_CMP_BIG_LEN), NOT_NULL),
+#define CERTIFICATE_NOT_AFTER 11
+  Column ("certificate_not_after", Varchar(WSREP_CMP_BIG_LEN), NOT_NULL),
 
   CEnd()
 };
@@ -91,6 +100,13 @@ static int fill_wsrep_connections(THD *thd, TABLE_LIST *tables, Item *)
     WSREP_IS_OK(store_string(fields[CERTIFICATE_SUBJECT], conn.certificate_subject.empty() ? "" : conn.certificate_subject));
     WSREP_IS_OK(store_string(fields[CERTIFICATE_ISSUER], conn.certificate_issuer.empty() ? "" : conn.certificate_issuer));
     WSREP_IS_OK(store_string(fields[CERTIFICATE_VERSION], conn.version.empty() ? "" : conn.version));
+    WSREP_IS_OK(store_string(fields[TLS_MODE], conn.tls_mode));
+    WSREP_IS_OK(store_string(fields[CERTIFICATE_VERIFICATION],
+                             conn.certificate_verification));
+    WSREP_IS_OK(store_string(fields[CERTIFICATE_NOT_BEFORE],
+                             conn.certificate_not_before));
+    WSREP_IS_OK(store_string(fields[CERTIFICATE_NOT_AFTER],
+                             conn.certificate_not_after));
     WSREP_IS_OK(schema_table_store_record(thd, tables->table));
   }
 
@@ -172,6 +188,7 @@ bool wsrep_connection_monitor_connect(wsrep_connection_key_t id,
       WSREP_DEBUG("wsrep_connection_add: key %ld not found add %s %s %s", key,
                   scheme.c_str(), local_addr.c_str(), remote_addr.c_str());
       wsrep_connection_t new_connection {key, scheme, local_addr, remote_addr,
+                                         "","","","",
                                          "","","",""};
       wsrep_connections.insert(std::pair<uintptr_t, wsrep_connection_t>(key, new_connection));
     }
@@ -262,6 +279,46 @@ bool wsrep_connection_monitor_ssl_info(wsrep_connection_key_t id,
   catch (...)
   {
     WSREP_DEBUG("Adding ssl information failed");
+    return false;
+  }
+
+  return true;
+}
+
+bool wsrep_connection_monitor_raft_tls_details(wsrep_connection_key_t id,
+                                               const std::string &tls_mode,
+                                               const std::string &verify,
+                                               const std::string &not_before,
+                                               const std::string &not_after)
+{
+  try
+  {
+    uintptr_t key= (uintptr_t)id;
+    std::lock_guard<std::mutex> wsrep_lock(wsrep_connections_mutex);
+    std::map<uintptr_t, wsrep_connection_t>::iterator i= wsrep_connections.find(key);
+
+    if (i != wsrep_connections.end())
+    {
+      // found, update
+      wsrep_connection_t &old_conn= i->second;
+      WSREP_DEBUG("wsrep_connection_raft_tls_details: key %ld %s %s %s : %s %s %s %s",
+                  key, old_conn.scheme.c_str(), old_conn.local_address.c_str(),
+                  old_conn.remote_address.c_str(),
+                  tls_mode.c_str(), verify.c_str(),
+                  not_before.c_str(), not_after.c_str());
+      old_conn.tls_mode= tls_mode;
+      old_conn.certificate_verification= verify;
+      old_conn.certificate_not_before= not_before;
+      old_conn.certificate_not_after= not_after;
+    }
+    else
+    {
+      WSREP_DEBUG("wsrep_connection_monitor_raft_tls_details: not found %ld", key);
+    }
+  }
+  catch (...)
+  {
+    WSREP_DEBUG("Adding raft TLS details failed");
     return false;
   }
 

@@ -1,0 +1,131 @@
+#
+# VERIFY_CA without a CA, without a certificate, or with CA or revocation
+# material that delivers nothing makes the node refuse to start. The state
+# transfer client refuses the same configurations.
+#
+# The starts bootstrap: a joining node runs the state transfer before plugin
+# initialisation and would stop at the state transfer client's own check.
+#
+--source include/have_raft_plugin.inc
+--source include/have_openssl.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+--connection node_2
+--source include/shutdown_mysqld.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+--let $error_log= $MYSQL_TMP_DIR/raft_tls_mode_verify_ca_incomplete.log
+--let SEARCH_FILE= $error_log
+--let $mysqld_bootstrap= $MYSQLD --defaults-group-suffix=.2 --defaults-file=$MYSQLTEST_VARDIR/my.cnf --plugin-load-add=raft --wsrep-provider=raft --wsrep-new-cluster
+
+--echo #
+--echo # No CA to validate the peer against: without one the system certificate
+--echo # store would be used and any publicly signed certificate would pass.
+--echo #
+--error 1
+--exec $mysqld_bootstrap --loose-raft-ssl-ca= --loose-raft-ssl-capath= --log-error=$error_log
+--let SEARCH_PATTERN= TLS mode 'verify_ca' validates the peer certificate against a CA
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--echo #
+--echo # No certificate of its own to present: the far end requires one, so
+--echo # every connection this node takes part in would fail.
+--echo #
+--error 1
+--exec $mysqld_bootstrap --loose-raft-ssl-cert= --loose-raft-ssl-key= --log-error=$error_log
+--let SEARCH_PATTERN= TLS mode 'verify_ca' requires a certificate on both ends
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+# vio reports any failure here as "SSL_CTX_set_default_verify_paths failed",
+# naming neither the option nor the path, so the plugin checks first.
+--echo # A CA file that cannot be read.
+--error 1
+--exec $mysqld_bootstrap --loose-raft-ssl-ca=$MYSQL_TMP_DIR/no_such_ca.pem --log-error=$error_log
+--let SEARCH_PATTERN= ssl_ca '.*no_such_ca.pem' and ssl_ca_path '' cannot be loaded
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+# A directory is consulted by hashed name, so one that is missing, empty or
+# unhashed loads without complaint. Validation then finds no issuer.
+--echo # A CA directory that cannot deliver a CA.
+--error 1
+--exec $mysqld_bootstrap --loose-raft-ssl-ca= --loose-raft-ssl-capath=$MYSQL_TMP_DIR/no_such_dir --log-error=$error_log
+--let SEARCH_PATTERN= ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--mkdir $MYSQL_TMP_DIR/unhashed_ca
+--copy_file $MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crt $MYSQL_TMP_DIR/unhashed_ca/galera.root.crt
+
+--error 1
+--exec $mysqld_bootstrap --loose-raft-ssl-ca= --loose-raft-ssl-capath=$MYSQL_TMP_DIR/unhashed_ca --log-error=$error_log
+--let SEARCH_PATTERN= ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+# Every certificate in the chain needs a list, so validation fails.
+--echo # A revocation list directory that cannot deliver a list.
+--error 1
+--exec $mysqld_bootstrap --loose-raft-ssl-crlpath=$MYSQL_TMP_DIR/unhashed_ca --log-error=$error_log
+--let SEARCH_PATTERN= ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get certificate CRL
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--echo #
+--echo # The state transfer channel refuses the same configurations: it shares
+--echo # the TLS setup with the raft server, so it cannot be left weaker.
+--echo #
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=verify_ca --ssl-cert=$MYSQL_TEST_DIR/std_data/galera_certs/galera.2.crt --ssl-key=$MYSQL_TEST_DIR/std_data/galera_certs/galera.2.key > $error_log 2>&1
+--let SEARCH_PATTERN= TLS mode 'verify_ca' validates the peer certificate against a CA
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=verify_ca --ssl-ca=$MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crt > $error_log 2>&1
+--let SEARCH_PATTERN= TLS mode 'verify_ca' requires a certificate on both ends
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=verify_ca --ssl-cert=$MYSQL_TEST_DIR/std_data/galera_certs/galera.2.crt --ssl-key=$MYSQL_TEST_DIR/std_data/galera_certs/galera.2.key --ssl-ca-path=$MYSQL_TMP_DIR/unhashed_ca > $error_log 2>&1
+--let SEARCH_PATTERN= ssl_cert '.*galera.2.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=verify_ca --ssl-cert=$MYSQL_TEST_DIR/std_data/galera_certs/galera.2.crt --ssl-key=$MYSQL_TEST_DIR/std_data/galera_certs/galera.2.key --ssl-ca=$MYSQL_TMP_DIR/no_such_ca.pem > $error_log 2>&1
+--let SEARCH_PATTERN= ssl_ca '.*no_such_ca.pem' and ssl_ca_path '' cannot be loaded
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--remove_file $MYSQL_TMP_DIR/unhashed_ca/galera.root.crt
+--rmdir $MYSQL_TMP_DIR/unhashed_ca
+
+--echo #
+--echo # With the configuration complete again, node 2 starts and rejoins.
+--echo #
+--connection node_2
+--source include/start_mysqld.inc
+--source include/galera_wait_ready.inc
+
+--connection node_1
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_3 FROM t1;
+
+--connection node_1
+DROP TABLE t1;

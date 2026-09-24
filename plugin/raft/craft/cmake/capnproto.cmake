@@ -14,6 +14,13 @@ set(CRAFT_CAPNP_URL
     https://github.com/capnproto/capnproto/archive/refs/tags/v${CRAFT_CAPNP_VERSION}.tar.gz)
 set(CRAFT_CAPNP_HASH d14a9149b79c055fee9d5aa778defe8e8cee0d2a11f0729865cd30dcc345eef2)
 
+# Whether this build ends up compiling CapnProto from the pinned upstream
+# tarball rather than using the distro-provided package. Used by SBOM
+# generation to decide whether CapnProto needs its own SBOM entry: a system
+# package is already tracked by the OS vendor's SBOM/CVE feed, a bundled
+# build downloaded from GitHub is not.
+set(CRAFT_CAPNP_BUNDLED FALSE)
+
 # CanpProto already configured elsewehere
 if (TARGET CapnProto::capnp)
   message(STATUS "CapnProto already found")
@@ -27,6 +34,8 @@ if (NOT CRAFT_CAPNP_STATIC)
     return()
   endif()
 endif()
+
+set(CRAFT_CAPNP_BUNDLED TRUE)
 
 function(craft_capnp_install)
   message(STATUS "CapnProto not found from system, using ${CRAFT_CAPNP_URL}")

@@ -25,6 +25,8 @@ connection node_1;
 connection node_2;
 # Restart node_2
 call mtr.add_suppression("WSREP: Inconsistency detected: Inconsistent by consensus on");
+call mtr.add_suppression("RAFT: Inconsistent with group\\. My vote is:");
+call mtr.add_suppression("WSREP: Applying error .* is inconsistent with the group\\. Node failure\\.");
 connection node_1;
 # Wait until node_2 is back in the cluster
 SET GLOBAL wsrep_provider_options ='pc.ignore_sb=false;pc.weight=1';

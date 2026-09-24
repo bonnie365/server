@@ -1,0 +1,17 @@
+# An empty CRL: CRL_CHECK_ALL needs a list for every CA in the chain.
+!include ../galera_2nodes.cnf
+
+[mysqld]
+loose-raft-tls-mode=VERIFY_CA
+loose-raft-ssl-ca=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.root.crt
+# The per-run copy of std_data, so that the test can replace the list on
+# disk without touching the source tree.
+loose-raft-ssl-crl=@ENV.MYSQLTEST_VARDIR/std_data/galera_certs/galera.root.crl
+
+[mysqld.1]
+loose-raft-ssl-key=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.1.key
+loose-raft-ssl-cert=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.1.crt
+
+[mysqld.2]
+loose-raft-ssl-key=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.2.key
+loose-raft-ssl-cert=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.2.crt

@@ -1,0 +1,8 @@
+# No certificate: each node presents a generated self-signed one.
+!include ../galera_2nodes.cnf
+
+[mysqld]
+loose-raft-tls-mode=ENCRYPT
+loose-raft-ssl-ca=
+loose-raft-ssl-cert=
+loose-raft-ssl-key=

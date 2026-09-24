@@ -4,6 +4,8 @@
 # verification does not happen. See galera_ssl_server.cnf for
 # configuration.
 #
+--let $raft_skip_reason = Raft no support for wsrep-ssl-mode=SERVER
+--source include/not_raft_plugin.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 

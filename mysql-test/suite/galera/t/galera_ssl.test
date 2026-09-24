@@ -7,6 +7,8 @@
 #
 
 --source include/galera_cluster.inc
+--let $raft_skip_reason = Galera SSL test, raft TLS has its own raft_tls tests
+--source include/not_raft_plugin.inc
 --source include/have_innodb.inc
 --source include/big_test.inc
 --source include/have_perfschema.inc

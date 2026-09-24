@@ -1,0 +1,13 @@
+# Node 1 reads the CA directory from a copy that the test can remove.
+!include ../galera_2nodes.cnf
+
+[mysqld]
+loose-raft-tls-mode=VERIFY_CA
+
+[mysqld.1]
+loose-raft-ssl-capath=@ENV.MYSQLTEST_VARDIR/std_data/galera_certs/ca_hashed
+
+[mysqld.2]
+loose-raft-ssl-capath=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/ca_hashed
+loose-raft-ssl-client-cert=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.2.crt
+loose-raft-ssl-client-key=@ENV.MYSQL_TEST_DIR/std_data/galera_certs/galera.2.key

@@ -19,3 +19,6 @@ loose-wsrep_sst_receive_address='127.0.0.1:@mysqld.1.#sst_port'
 loose-raft-listen-port=#galera_port
 loose-raft-sst-listen-port=#ist_port
 loose-raft-bind-address=127.0.0.1
+loose-raft-ssl-ca=@ENV.MYSQL_TEST_DIR/std_data/cacert.pem
+loose-raft-ssl-cert=@ENV.MYSQL_TEST_DIR/std_data/server-cert.pem
+loose-raft-ssl-key=@ENV.MYSQL_TEST_DIR/std_data/server-key.pem

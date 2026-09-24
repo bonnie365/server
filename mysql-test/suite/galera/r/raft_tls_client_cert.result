@@ -1,0 +1,43 @@
+connection node_2;
+connection node_1;
+connection node_1;
+# Node 2 presents its server pair on the connections it accepts.
+SELECT COUNT(*) AS expect_0
+FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+WHERE connection_scheme = 'ssl'
+  AND (certificate_issuer NOT LIKE '%CN=cacert%'
+       OR certificate_verification <> 'OK');
+expect_0
+0
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1);
+#
+# Node 1 stops trusting the galera CA. Node 2's server pair is still
+# accepted, but the client pair node 2 presents on the connections it
+# initiates is refused.
+#
+FLUSH SSL;
+connection node_2;
+SET SESSION wsrep_sync_wait=0;
+SET GLOBAL wsrep_provider_options='gmcast.isolate=1';
+SET GLOBAL wsrep_provider_options='gmcast.isolate=0';
+include/assert_grep.inc [node 1 refuses the client pair node 2 initiates with]
+#
+# Trust restored, the cluster recovers without a restart.
+#
+connection node_1;
+FLUSH SSL;
+SET SESSION wsrep_sync_wait=0;
+SET SESSION wsrep_sync_wait=DEFAULT;
+INSERT INTO t1 VALUES (2);
+connection node_2;
+SET SESSION wsrep_sync_wait=DEFAULT;
+# A client pair the CA does not sign is refused at startup.
+connection node_1;
+FOUND 1 /ssl_client_cert '.*galera.1.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate/ in raft_tls_client_cert.log
+FOUND 1 /mariadb-raft-sst .*--ssl-client-cert [^ ]*galera.1.crt/ in raft_tls_client_cert.log
+FOUND 1 /ssl_client_cert '.*galera.1.crt', does not pass the validation this node applies to a peer: unable to get local issuer certificate/ in raft_tls_client_cert.log
+FOUND 1 /mariadb-raft-sst returned error/ in raft_tls_client_cert.log
+connection node_2;
+connection node_1;
+DROP TABLE t1;

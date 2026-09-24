@@ -1,0 +1,36 @@
+connection node_2;
+connection node_1;
+connection node_1;
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+connection node_2;
+SELECT COUNT(*) AS expect_3 FROM t1;
+expect_3
+3
+#
+# Node 1 configured the file as a certificate, and the key was read from
+# it too rather than being left missing.
+#
+include/assert_grep.inc [node 1 raft server read the certificate from the configured file]
+include/assert_grep.inc [node 1 raft server read the key from the same file]
+#
+# Node 2 configured the same file as a key, and the certificate was read
+# from it in turn.
+#
+include/assert_grep.inc [node 2 raft server read the key from the configured file]
+include/assert_grep.inc [node 2 raft server read the certificate from the same file]
+#
+# The key goes with the certificate, and both nodes checked that rather
+# than finding out at the first handshake.
+#
+include/assert_grep.inc [node 1 raft server verified the key against the certificate]
+include/assert_grep.inc [node 2 raft server verified the key against the certificate]
+# The state transfer uses the configured file.
+include/assert_grep.inc [node 2 state transfer used the configured file]
+# No self-signed fallback and no failed validation.
+include/assert_grep.inc [node 1 generated no self-signed certificate]
+include/assert_grep.inc [node 2 generated no self-signed certificate]
+include/assert_grep.inc [node 1 rejected no peer certificate]
+include/assert_grep.inc [node 2 rejected no peer certificate]
+connection node_1;
+DROP TABLE t1;

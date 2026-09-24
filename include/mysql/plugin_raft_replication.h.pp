@@ -898,6 +898,12 @@ extern "C"
                             rrp_const_buf_t subject,
                             rrp_const_buf_t issuer,
                             rrp_const_buf_t version);
+    void (*notify_TLS_details)(rrp_handler_context_t *,
+                               rrp_connection_key_t id,
+                               rrp_const_buf_t tls_mode,
+                               rrp_const_buf_t verify,
+                               rrp_const_buf_t not_before,
+                               rrp_const_buf_t not_after);
     void (*log_message)(rrp_log_level_t, const char *msg);
     PSI_socket_key (*get_psi_socket_key)();
     rrp_handler_context_t *context;
@@ -936,5 +942,6 @@ extern "C"
     int (*resume)(rrp_command_handler_t handler);
     int (*sst_sent)(rrp_seqno_t seqno, int err);
     int (*set_node_isolation)(rrp_node_isolation_t isolation);
+    int (*reload_ssl)(void);
   };
 }

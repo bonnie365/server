@@ -1,0 +1,99 @@
+#
+# raft_tls_version and the cipher options reach the TLS library. The cluster
+# runs TLSv1.3 only, with no cipher options set, so the raft server reports
+# the configured range and the default forward-secret AEAD policy.
+#
+--source include/have_raft_plugin.inc
+--source include/have_openssl.inc
+--source include/galera_cluster.inc
+--source include/have_innodb.inc
+
+# Error log assertions need a log from this server run only.
+--source include/force_restart.inc
+
+# The raft server process warns that this mode does not authenticate the peer.
+--disable_query_log
+--connection node_2
+call mtr.add_suppression("raft-server: TLS mode 'encrypt' does not authenticate the peer");
+--connection node_1
+call mtr.add_suppression("raft-server: TLS mode 'encrypt' does not authenticate the peer");
+--enable_query_log
+
+--connection node_1
+SHOW VARIABLES LIKE 'raft_tls_version';
+
+--let $wait_condition = SELECT VARIABLE_VALUE = 2 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size'
+--source include/wait_condition.inc
+
+CREATE TABLE t1 (id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1),(2),(3);
+
+--connection node_2
+--let $wait_condition = SELECT COUNT(*) = 3 FROM t1
+--source include/wait_condition.inc
+SELECT COUNT(*) AS expect_3 FROM t1;
+
+# The plugin sends the version set to the raft server as protocol names.
+--let $assert_text= node 1 raft server received the configured protocol range
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server:   TLS versions: TLSv1.3
+--let $assert_match= raft-server:   TLS versions: TLSv1.3
+--source include/assert_grep.inc
+
+# With no cipher options configured, the default policy is applied instead of
+# the library's own default.
+--let $assert_text= node 1 raft server applies the default cipher list
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: SSL context: Setting cipher list \(default\): ECDHE-ECDSA-AES256-GCM-SHA384
+--let $assert_match= raft-server: SSL context: Setting cipher list \(default\): ECDHE-ECDSA-AES256-GCM-SHA384
+--source include/assert_grep.inc
+
+--let $assert_text= node 1 raft server applies the default TLS 1.3 ciphersuites
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.1.err
+--let $assert_select= raft-server: SSL context: Setting TLS 1.3 ciphersuites \(default\): TLS_AES_256_GCM_SHA384
+--let $assert_match= raft-server: SSL context: Setting TLS 1.3 ciphersuites \(default\): TLS_AES_256_GCM_SHA384
+--source include/assert_grep.inc
+
+--let $assert_text= node 2 raft server received the configured protocol range
+--let $assert_file= $MYSQLTEST_VARDIR/log/mysqld.2.err
+--let $assert_select= raft-server:   TLS versions: TLSv1.3
+--let $assert_match= raft-server:   TLS versions: TLSv1.3
+--source include/assert_grep.inc
+
+--echo #
+--echo # A policy that cannot be applied is refused rather than silently
+--echo # replaced by whatever the library would have negotiated instead.
+--echo #
+--let $error_log= $MYSQL_TMP_DIR/raft_tls_policy.log
+--let SEARCH_FILE= $error_log
+
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=ENCRYPT --tls-version=TLSv1.9 > $error_log 2>&1
+--let SEARCH_PATTERN= Unknown TLS version 'TLSv1.9' in tls_version
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=ENCRYPT --ssl-cipher=NOSUCHCIPHER > $error_log 2>&1
+--let SEARCH_PATTERN= Failed to set cipher list 'NOSUCHCIPHER'
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--echo #
+--echo # TLSv1.2 is the floor. A range below it is refused, and a range that
+--echo # spans it offers only the versions at or above it.
+--echo #
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=ENCRYPT --tls-version=TLSv1.1 > $error_log 2>&1
+--let SEARCH_PATTERN= tls_version 'TLSv1.1' selects only TLSv1.1, which this node does not negotiate
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--error 1
+--exec mariadb-raft-sst --datadir=$MYSQL_TMP_DIR --cluster-address=127.0.0.1:4444 --tls-mode=ENCRYPT --tls-version=TLSv1.1,TLSv1.3 --retry-loops=1 > $error_log 2>&1
+--let SEARCH_PATTERN= tls_version 'TLSv1.1,TLSv1.3' names TLSv1.1, which this node does not negotiate. Only the remaining versions are offered
+--source include/search_pattern_in_file.inc
+--remove_file $error_log
+
+--connection node_1
+DROP TABLE t1;

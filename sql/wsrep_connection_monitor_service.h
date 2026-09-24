@@ -42,7 +42,26 @@ bool wsrep_connection_monitor_ssl_info(wsrep_connection_key_t id,
                                        const std::string &certificate_issuer,
                                        const std::string &version);
 
-/** Structure holding information of one Galera connection */
+/** Record the raft TLS details that wsrep_connection_monitor_ssl_info()
+  has no field for. The service interface is shared with Galera, so the
+  raft provider calls this directly. A Galera connection leaves these
+  values empty.
+
+  @param id          Connection key, as used by the other calls
+  @param tls_mode    Mode in force: "disabled", "encrypt" or "verify_ca"
+  @param verify      Peer certificate verification result: "OK" or the
+                     X509 error. Empty if the mode does not verify.
+  @param not_before  Start of the peer certificate validity period
+  @param not_after   End of the peer certificate validity period
+*/
+bool wsrep_connection_monitor_raft_tls_details(
+    wsrep_connection_key_t id,
+    const std::string &tls_mode,
+    const std::string &verify,
+    const std::string &not_before,
+    const std::string &not_after);
+
+/** Structure holding information of one Galera or raft connection */
 typedef struct
 {
   uintptr_t connection_id;
@@ -53,6 +72,10 @@ typedef struct
   std::string certificate_subject;
   std::string certificate_issuer;
   std::string version;
+  std::string tls_mode;
+  std::string certificate_verification;
+  std::string certificate_not_before;
+  std::string certificate_not_after;
 } wsrep_connection_t;
 
 #endif /* WSREP_PROVIDER_CONNECTION_MONITOR_H */

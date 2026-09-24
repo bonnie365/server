@@ -262,24 +262,100 @@ when encrypt_binlog is enabled.
 - **Default:** `60`
 - **Range:** `1` to `4294967295`
 
-### `raft_have_ssl`
+### `raft_tls_mode`
 
-Indicates whether SSL/TLS is enabled for cluster communication.
-Possible values are `YES`, `NO`, `DISABLED`.
-This is a read-only variable that reflects the current SSL state.
+Protection of raft cluster connections. This variable sets the TLS
+posture.
 
-- **Default:** `YES`
-- **Values:** `YES`, `NO`, `DISABLED`
+- **Default:** `VERIFY_CA`
+- **Values:** `DISABLED`, `ENCRYPT`, `VERIFY_CA`
+
+| Value       | Meaning |
+|-------------|---------|
+| `DISABLED`  | No TLS. Connections are plaintext. |
+| `ENCRYPT`   | TLS without peer authentication. Any peer is accepted, so an active man-in-the-middle is not excluded. |
+| `VERIFY_CA` | TLS. Both ends validate the peer certificate against `raft_ssl_ca` or `raft_ssl_capath`. |
+
+`VERIFY_CA` needs this configuration. Without it, the node does not start:
+
+- A CA: `raft_ssl_ca` or `raft_ssl_capath`. Without a CA, the system
+  certificate store is used, and any publicly signed certificate passes.
+- A certificate and key for this node: `raft_ssl_cert` and `raft_ssl_key`,
+  or one of them alone if that file holds both. Each node accepts and
+  initiates connections, and the peer requires a certificate on both.
+
+Under `VERIFY_CA`, the node also validates its own certificates as a peer
+would. It does this at startup and at `FLUSH SSL`. See
+[TLS configuration checks](#tls-configuration-checks).
+
+The default `VERIFY_CA` means that a node with no TLS configuration does
+not start.
+
+A configured certificate does not change the mode. It changes only what
+the node presents.
+
+The node logs the mode at startup. It logs a warning when the mode does not
+authenticate the peer (`DISABLED` or `ENCRYPT`).
+
+The same mode applies to the connections of the plugin, of the raft server
+process and of the state transfer client.
+
+To set up a CA for one cluster, see [README-cluster-ca.md](README-cluster-ca.md).
+
+This variable is read-only and must be set at server startup.
 
 ### `raft_ssl_key`
 
 Path to the SSL private key file in PEM format. This variable is
 read-only and must be set at server startup.
 
+The key must not have a passphrase. One file can hold the key and the
+certificate. Then this option alone is a complete configuration.
+
+The node does not start if all accounts can write the key file. It logs a
+warning if the group or other accounts have any access to it. This applies
+to each file that holds a private key.
+
 ### `raft_ssl_cert`
 
 Path to the SSL certificate file in PEM format. This variable is
 read-only and must be set at server startup.
+
+The file can hold intermediate CA certificates after the node certificate.
+If the file also holds the key, this option alone is a complete
+configuration.
+
+The node presents this certificate on the connections it accepts. It also
+presents it on the connections it initiates, unless
+`raft_ssl_client_cert` or `raft_ssl_client_key` is set. Under `VERIFY_CA`,
+a certificate with an extended key usage must then include `serverAuth`
+and `clientAuth`.
+
+If neither this nor `raft_ssl_key` is set, the node generates a
+self-signed certificate at startup for the connections it accepts. No CA
+signs it, so only `ENCRYPT` can use it.
+
+### `raft_ssl_client_cert`
+
+Path to the certificate file in PEM format that the node presents on the
+connections it initiates. The file can hold intermediate CA certificates
+after the certificate. If the file also holds the key, this option alone
+is a complete configuration.
+
+Use it when the CA issues a certificate for one TLS role only. Then
+`raft_ssl_cert` holds a `serverAuth` certificate and this option holds a
+`clientAuth` certificate.
+
+- **Default:** unset (`raft_ssl_cert` and `raft_ssl_key` are used)
+
+This variable is read-only and must be set at server startup.
+
+### `raft_ssl_client_key`
+
+Path to the private key file in PEM format for `raft_ssl_client_cert`.
+The same rules apply as for `raft_ssl_key`.
+
+This variable is read-only and must be set at server startup.
 
 ### `raft_ssl_ca`
 
@@ -292,21 +368,49 @@ startup.
 Path to a directory containing CA certificate files in PEM format.
 This variable is read-only and must be set at server startup.
 
+The TLS library does not read the directory. It opens a CA by its hashed
+name, `<8 hex digits>.<n>`. Run `openssl rehash` on the directory to make
+these names. A directory with the certificates under other names gives no
+CA.
+
 ### `raft_ssl_cipher`
 
 OpenSSL cipher list for TLS 1.2 and below. Uses OpenSSL cipher
 string format. This variable is read-only and must be set at server
 startup.
 
+When unset, only forward-secret AEAD suites are used: ECDHE or DHE key
+exchange with AES-GCM or ChaCha20-Poly1305. The node does not start if the
+list selects no cipher that the TLS library supports.
+
 ### `raft_ssl_crl`
 
 Path to the Certificate Revocation List (CRL) file.
 This variable is read-only and must be set at server startup.
 
+When `raft_ssl_crl` or `raft_ssl_crlpath` is set, revocation is checked for
+each certificate in the peer chain, not only for the peer certificate.
+Thus each CA in the chain must have a current list. A CA without a list, or
+with an expired list, causes validation to fail. If nothing is revoked,
+configure an empty list. Issue a new list before the `Next Update` time of
+the current one.
+
+The file can hold the lists of more than one CA.
+
+The lists are read when a TLS context is built. To put a changed list in
+force, use `FLUSH SSL`. See [Reloading TLS material](#reloading-tls-material).
+
+A server built with wolfSSL does not support revocation lists. There, the
+node does not start when `raft_ssl_crl` or `raft_ssl_crlpath` is set.
+
 ### `raft_ssl_crlpath`
 
 Path to a directory containing Certificate Revocation List files.
 This variable is read-only and must be set at server startup.
+
+The same rules apply as for `raft_ssl_crl`. The TLS library opens a list by
+its hashed name, `<8 hex digits>.r<n>`. Run `openssl rehash` on the
+directory to make these names.
 
 ### `raft_tls_version`
 
@@ -315,11 +419,24 @@ Supported values include `TLSv1.2` and `TLSv1.3`.
 Default includes both TLSv1.2 and TLSv1.3.
 This variable is read-only and must be set at server startup.
 
+TLS 1.2 is the lowest version negotiated. If the list names `TLSv1.0` or
+`TLSv1.1` with a later version, the node logs a warning and offers only the
+later versions. If the list names only `TLSv1.0` or `TLSv1.1`, the node does
+not start.
+
+Renegotiation and TLS compression are always disabled.
+
 ### `raft_ssl_ciphersuites`
 
 List of permitted TLS 1.3 ciphersuites. This is separate from
 `raft_ssl_cipher` which applies to earlier TLS versions.
 This variable is read-only and must be set at server startup.
+
+- **Default:** unset
+  (`TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`)
+
+The node does not start if the list selects no suite that the TLS library
+supports.
 
 ### `raft_ssl_verify_depth`
 
@@ -330,21 +447,14 @@ Maximum depth for certificate chain verification.
 
 This variable is read-only and must be set at server startup.
 
-### `raft_ssl_verify_server_cert`
-
-Verify server's certificate to prevent man-in-the-middle attacks
-
-- **Default:** `NO`
-- **Values:** `YES`, `NO`
-
 ### `raft_ssl_verbose`
 
 Enable verbose logging for SSL context initialization.
 
-- **Default:** `1`
+- **Default:** `0`
 - **Range:** `0` to `2`
 
-0 - disable verbise logging
+0 - disable verbose logging
 1 - enable verbose logging
 2 - additionally enable SSL diagnostic callbacks
 
@@ -378,6 +488,89 @@ variable is read-only and must be set at server startup.
 
 - **Default:** unset (no segmentation)
 - **Values:** Human-readable string (max 15 chars) or UUID
+
+## TLS configuration checks
+
+The node checks the TLS configuration at startup. If a check fails, the
+node does not start, and the log names the option and the path.
+
+Under every mode, each path option can hold only the characters `A-Z`,
+`a-z`, `0-9`, `-`, `_`, `.` and `/`. `raft_ssl_cipher` and
+`raft_ssl_ciphersuites` can also hold `:`, `+`, `!`, `@`, `=` and `,`. The
+values go to the raft server process and to the state transfer command,
+and neither can quote a value.
+
+Under `ENCRYPT` and `VERIFY_CA`, the node also checks that:
+
+- Each configured certificate and key file can be read and holds a
+  certificate or a key. Each key goes with its certificate.
+- The CA and revocation material can be loaded.
+- `raft_tls_version`, `raft_ssl_cipher` and `raft_ssl_ciphersuites` select
+  something that the TLS library supports.
+- The key files are protected, see `raft_ssl_key`.
+
+Under `VERIFY_CA`, the node also validates its own certificates as a peer
+does: the `raft_ssl_cert` certificate for the connections it accepts, and
+the `raft_ssl_client_cert` certificate (or `raft_ssl_cert`) for the
+connections it initiates. A peer refuses a certificate that fails this
+check, so the node refuses it first. The check finds, for example:
+
+- A certificate that has expired, or that is not valid yet. Also check the
+  system clock.
+- A certificate that the configured CA does not sign. This includes a
+  `raft_ssl_capath` directory without hashed names.
+- A CA without a current revocation list, when revocation lists are
+  configured.
+- A revoked certificate.
+- An extended key usage without `serverAuth` for accepted connections, or
+  without `clientAuth` for initiated connections. A server built with
+  wolfSSL does not do this check.
+
+The raft server process and the state transfer client do the certificate,
+key, CA and revocation checks too.
+
+The message gives the reason from the TLS library, for example:
+
+```
+[ERROR] RAFT: This node's own certificate for connections it initiates,
+ssl_client_cert '/etc/mysql/raft/node1-client.crt', does not pass the
+validation this node applies to a peer: unable to get local issuer
+certificate (code 20). ...
+```
+
+The same checks run at `FLUSH SSL`.
+
+## Reloading TLS material
+
+The node reads the certificate, key, CA and revocation files when it builds
+a TLS context. `FLUSH SSL` reads them again and puts them in force:
+
+```sql
+FLUSH SSL;
+```
+
+The statement reloads the material of the plugin and of the raft server
+process. It applies to the connections that start after it. Established
+connections keep their material. Thus a revocation or a new certificate
+takes effect when the cluster connections are made again.
+
+The statement applies only on the node where it runs. Run it on each node
+whose files changed.
+
+The paths, `raft_tls_mode`, and the version and cipher settings do not
+change. They are read-only and need a restart.
+
+If the new material fails the checks in
+[TLS configuration checks](#tls-configuration-checks), the statement fails
+with `Failed to refresh WSREP SSL`. The node keeps the material that is in
+force. The log gives the reason.
+
+On a node that is not ready, for example a node without quorum, the
+statement fails with `WSREP has not yet prepared node for application use`.
+Set `wsrep_dirty_reads=ON` in the session to run it there.
+
+Under `DISABLED`, the statement does nothing for the cluster connections
+and does not fail.
 
 ## Status Variables
 
@@ -582,6 +775,54 @@ The table contains a single row with the following columns:
 
 Note: The JSON structure may be extended in future versions to include
 additional server and plugin-level status information.
+
+### `WSREP_CONNECTIONS`
+
+Shows one row for each cluster connection that the node initiates, and the
+TLS in force on a TLS connection. Galera uses the same table. Galera fills
+the first eight columns only.
+
+| Column | Description |
+| --- | --- |
+| `connection_id` | Connection identifier |
+| `connection_scheme` | `tcp`, `unix` or `ssl` |
+| `local_address` | Local endpoint |
+| `remote_address` | Remote endpoint |
+| `cipher` | Negotiated cipher suite |
+| `certificate_subject` | Subject of the peer certificate |
+| `certificate_issuer` | Issuer of the peer certificate |
+| `certificate_version` | Negotiated TLS protocol version, for example `TLSv1.3` |
+| `tls_mode` | Mode in force on the connection: `disabled`, `encrypt` or `verify_ca`. Raft only |
+| `certificate_verification` | `OK`, or the X509 error that rejected the peer. Empty under `encrypt`, which does not verify the peer. Raft only |
+| `certificate_not_before` | Start of the validity period of the peer certificate. Raft only |
+| `certificate_not_after` | End of the validity period of the peer certificate. Raft only |
+
+The node reads `tls_mode` from the connection, not from `raft_tls_mode`.
+
+`certificate_subject` and `certificate_issuer` are cut at 256 characters.
+
+A connection under `raft_tls_mode=VERIFY_CA`:
+
+```
+MariaDB> SELECT * FROM INFORMATION_SCHEMA.WSREP_CONNECTIONS
+    -> WHERE remote_address = '127.0.0.1:19005'\G
+*************************** 1. row ***************************
+           connection_id: 122073442572400
+       connection_scheme: ssl
+           local_address: 127.0.0.1:60371
+          remote_address: 127.0.0.1:19005
+                  cipher: TLS_AES_256_GCM_SHA384
+     certificate_subject: /O=Example/CN=node2
+      certificate_issuer: /O=Example/CN=Raft cluster1 CA
+     certificate_version: TLSv1.3
+                tls_mode: verify_ca
+certificate_verification: OK
+  certificate_not_before: Sep 23 12:57:54 2026 GMT
+   certificate_not_after: Dec 26 12:57:54 2028 GMT
+```
+
+Each node also has two `unix` connections to its local raft server
+process. They do not use TLS, so the columns from `cipher` on are empty.
 
 ## Limitations
 

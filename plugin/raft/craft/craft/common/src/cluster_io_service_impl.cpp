@@ -447,6 +447,8 @@ try {
     if (erc) {
       LOG_DEBUG_F("tcp_connection")
         << connection->log_id() << " wait for accept failed " << erc << " " << erc.message();
+      // A refused handshake closes now, not at the keepalive timeout.
+      connection->close();
       return;
     }
     connection->wait_handshake();

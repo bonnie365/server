@@ -35,7 +35,11 @@ wsrep_connections	CREATE TEMPORARY TABLE `wsrep_connections` (
   `cipher` varchar(256) NOT NULL,
   `certificate_subject` varchar(256) NOT NULL,
   `certificate_issuer` varchar(256) NOT NULL,
-  `certificate_version` varchar(256) NOT NULL
+  `certificate_version` varchar(256) NOT NULL,
+  `tls_mode` varchar(16) NOT NULL,
+  `certificate_verification` varchar(256) NOT NULL,
+  `certificate_not_before` varchar(256) NOT NULL,
+  `certificate_not_after` varchar(256) NOT NULL
 ) ENGINE=MEMORY DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci
 SELECT @@wsrep_ssl_mode;
 @@wsrep_ssl_mode

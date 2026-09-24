@@ -23,6 +23,8 @@
 #define WSREP_THD_INFO_LEN 32
 // Currently : tcp, unix, ssl
 #define WSREP_CMP_SCHEME_LEN 8
+// Currently : disabled, encrypt, verify_ca
+#define WSREP_CMP_TLS_MODE_LEN 16
 #define WSREP_CMP_BIG_LEN 256
 #define WSREP_BFA_LEN 128
 
