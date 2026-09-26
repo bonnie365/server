@@ -189,13 +189,13 @@ drop table t3;
 set global server_audit_file_path='server_audit.log';
 set global server_audit_log_format=CSV;
 Warnings:
-Warning	1	Changing server_audit_log_format while file logging is active may result in mixed log formats in the same file.
+Warning	1	Changing server_audit_log_format while file logging is active has triggered an automatic log rotation.
 select 111 as csv_marker;
 csv_marker
 111
 set global server_audit_log_format=JSON;
 Warnings:
-Warning	1	Changing server_audit_log_format while file logging is active may result in mixed log formats in the same file.
+Warning	1	Changing server_audit_log_format while file logging is active has triggered an automatic log rotation.
 select 222 as json_marker;
 json_marker
 222
@@ -256,6 +256,42 @@ line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host"
 is_valid_json	1
 DROP TABLE test.log_check;
 uninstall plugin server_audit;
+Warnings:
+Level	Warning
+Code	1620
+Message	Plugin is busy and will be uninstalled on shutdown
+#
+# MENT-2910: Force log rotation if the log format changes
+#
+INSTALL PLUGIN server_audit SONAME 'server_audit2';
+SET GLOBAL server_audit_file_path='server_audit_rotate_test.log';
+SET GLOBAL server_audit_logging=ON;
+SELECT 101 AS csv_test_query;
+csv_test_query	101
+SET GLOBAL server_audit_log_format=JSON;
+Warnings:
+Level	Warning
+Code	1
+Message	Changing server_audit_log_format while file logging is active has triggered an automatic log rotation.
+SELECT 202 AS json_test_query;
+json_test_query	202
+# Verify format separation: .log.1 contains the CSV events
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_path=server_audit_rotate_test.log,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,rotate_size=1000000,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_rotations=9,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,logging=ON,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SET GLOBAL server_audit_logging=ON',ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SELECT 101 AS csv_test_query',ID
+# Verify active .log contains JSON events
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","file_path":"FILE","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","rotate_size":"1000000","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","file_rotations":"9","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","log_format":"JSON","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET GLOBAL server_audit_log_format=JSON","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SHOW WARNINGS","error":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 202 AS json_test_query","error":0}
+SET GLOBAL server_audit_logging=OFF;
+UNINSTALL PLUGIN server_audit;
 Warnings:
 Level	Warning
 Code	1620

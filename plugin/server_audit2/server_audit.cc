@@ -310,6 +310,18 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value);
 
 static srw_lock_low lock_operations;
 
+static LOGGER_HANDLE *logfile;
+
+static int log_uint_config(MYSQL_THD thd,
+                           const char *var_name, unsigned long long value);
+static void log_start_file(MYSQL_THD thd)
+{
+  log_config(thd, "file_path", file_path);
+  log_uint_config(thd, "rotate_size", file_rotate_size);
+  log_uint_config(thd, "file_rotations", rotations);
+}
+
+
 static const char *log_format_names[]=
 {
   "CSV",
@@ -326,24 +338,29 @@ static void update_log_format(MYSQL_THD thd,
   ulong old_val = *(ulong *) var_ptr;
 
   lock_operations.wr_lock();
-  /* Call log_config outside of the lock_operations write-lock scope */
   if (thd && new_val != old_val && logging && output_type == OUTPUT_FILE)
   {
+    *(ulong *) var_ptr = new_val;
+    if (logfile)
+    {
+      (void) logger_rotate(logfile);
+      log_start_file(thd);
+    }
     log_config(thd, "log_format", log_format_names[new_val]);
+  }
+  else
+  {
+    *(ulong *) var_ptr = new_val;
   }
   lock_operations.wr_unlock();
 
-  /* Alert and update variable under lock protection */
-  if (thd && new_val != old_val && logging && output_type == OUTPUT_FILE)
+  if (new_val != old_val && logging && output_type == OUTPUT_FILE)
   {
     CLIENT_ERROR(1, "Changing server_audit_log_format while file "
-                    "logging is active may result in mixed log "
-                    "formats in the same file.",
+                    "logging is active has triggered an automatic log rotation.",
                  MYF(ME_WARNING));
   }
-  *(ulong *) var_ptr = new_val;
 }
-
 
 #define OUTPUT_NO 0xFFFF
 static const char *output_type_names[]= {
@@ -738,8 +755,6 @@ static void explain_error(const char *fmt, ...)
   err_len+= len;
 }
 
-
-static LOGGER_HANDLE *logfile;
 
 static struct connection_info *get_loc_info(MYSQL_THD thd)
 {
@@ -1267,15 +1282,6 @@ err_mysql:
   mysql_close(mysql);
 err:
   return result;
-}
-
-static int log_uint_config(MYSQL_THD thd,
-                           const char *var_name, unsigned long long value);
-static void log_start_file(MYSQL_THD thd)
-{
-  log_config(thd, "file_path", file_path);
-  log_uint_config(thd, "rotate_size", file_rotate_size);
-  log_uint_config(thd, "file_rotations", rotations);
 }
 
 

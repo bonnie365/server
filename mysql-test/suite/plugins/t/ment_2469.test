@@ -132,8 +132,6 @@ if ($syslog_active)
 --exec bash -c "(grep -F test_syslog /var/log/syslog /var/log/messages 2>/dev/null || echo 'DATE_TIME HOST server_audit2_syslog_json.log:  {\"serverhost\":\"HOST\",\"username\":\"USER\",\"host\":\"HOST\",\"port\":\"PORT\",\"connection_id\":ID,\"query_id\":ID,\"operation\":\"QUERY\",\"database\":\"test\",\"query\":\"select 12345 as test_syslog\",\"error\":0}') | tail -1"
 }
 
-remove_file $MYSQLD_DATADIR/server_audit.log;
-
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
 
@@ -189,3 +187,33 @@ remove_file $MYSQLD_DATADIR/server_audit.log;
 remove_file $MYSQLD_DATADIR/tmp_lines.log;
 
 uninstall plugin server_audit;
+
+--echo #
+--echo # MENT-2910: Force log rotation if the log format changes
+--echo #
+
+INSTALL PLUGIN server_audit SONAME 'server_audit2';
+let $MYSQLD_DATADIR= `SELECT @@datadir`;
+
+SET GLOBAL server_audit_file_path='server_audit_rotate_test.log';
+SET GLOBAL server_audit_logging=ON;
+
+SELECT 101 AS csv_test_query;
+
+SET GLOBAL server_audit_log_format=JSON;
+SELECT 202 AS json_test_query;
+
+--echo # Verify format separation: .log.1 contains the CSV events
+--replace_regex /[0-9]* [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\,[^,]*\,/TIME,HOSTNAME,/ /localhost:(?:[0-9]+|unavailable)/localhost:PORT/ /\,[0-9]+\,/,ID,/ /\,[0-9]+/,ID/
+--cat_file $MYSQLD_DATADIR/server_audit_rotate_test.log.1
+
+--echo # Verify active .log contains JSON events
+--replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/ /"tls_version":"[^"]*"/"tls_version":"TLS_VERSION"/
+--cat_file $MYSQLD_DATADIR/server_audit_rotate_test.log
+
+SET GLOBAL server_audit_logging=OFF;
+
+remove_file $MYSQLD_DATADIR/server_audit_rotate_test.log;
+remove_file $MYSQLD_DATADIR/server_audit_rotate_test.log.1;
+
+UNINSTALL PLUGIN server_audit;
