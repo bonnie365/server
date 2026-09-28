@@ -50,10 +50,12 @@ int store_ulong(Field *field, const uint32_t val)
   return field->store(val, false);
 }
 
-/* Helper to store string or NULL */
+/* Helper to store string, or NULL for an empty string if the field is
+   nullable. A NOT NULL field ignores set_null() and would keep the value of
+   the previous row. */
 int store_string(Field* field, const std::string &str)
 {
-  if (str.empty())
+  if (str.empty() && field->real_maybe_null())
   {
     field->set_null();
     return 0;
