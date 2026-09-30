@@ -291,6 +291,57 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SELECT 101 AS csv_test_query
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SHOW WARNINGS","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 202 AS json_test_query","error":0}
 SET GLOBAL server_audit_logging=OFF;
+#
+# MENT-2913: Long or multi-byte user names are truncated, producing
+# invalid UTF-8 or a shortened name
+#
+SET GLOBAL server_audit_file_path= 'ment2469_ut.log';
+SET GLOBAL server_audit_output_type= file;
+SET GLOBAL server_audit_log_format= JSON;
+SET GLOBAL server_audit_logging= ON;
+SET NAMES utf8mb4;
+CREATE USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost;
+CREATE USER '""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""'@localhost;
+note
+account_A_ran_this
+Level	Code	Message
+Warning	1	Audit log field Username was truncated to fit the character limit.
+note
+account_B_ran_this
+SET GLOBAL server_audit_logging= OFF;
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","file_path":"ment2469_ut.log","status":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","rotate_size":"1000000","status":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","file_rotations":"9","status":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","logging":"ON","status":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET GLOBAL server_audit_logging= ON","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET NAMES utf8mb4","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT @@datadir","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"db"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"tables_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"columns_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"procs_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"proxies_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"roles_mapping"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"global_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"CREATE USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"db"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"tables_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"columns_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"procs_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"proxies_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"roles_mapping"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"global_priv"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"CREATE USER '\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"'@localhost","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","info":"","status":0,"tls_version":"VERSION"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SELECT 'account_A_ran_this' AS note","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SHOW WARNINGS","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"VERSION"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","info":"","status":0,"tls_version":"VERSION"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SELECT 'account_B_ran_this' AS note","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SHOW WARNINGS","error":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"VERSION"}
+DROP USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost;
+DROP USER '""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""'@localhost;
 UNINSTALL PLUGIN server_audit;
 Warnings:
 Level	Warning

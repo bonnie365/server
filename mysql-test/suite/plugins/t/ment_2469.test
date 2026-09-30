@@ -216,4 +216,35 @@ SET GLOBAL server_audit_logging=OFF;
 remove_file $MYSQLD_DATADIR/server_audit_rotate_test.log;
 remove_file $MYSQLD_DATADIR/server_audit_rotate_test.log.1;
 
+--echo #
+--echo # MENT-2913: Long or multi-byte user names are truncated, producing
+--echo # invalid UTF-8 or a shortened name
+--echo #
+
+SET GLOBAL server_audit_file_path= 'ment2469_ut.log';
+SET GLOBAL server_audit_output_type= file;
+SET GLOBAL server_audit_log_format= JSON;
+SET GLOBAL server_audit_logging= ON;
+SET NAMES utf8mb4;
+
+--let $MYSQLD_DATADIR= `SELECT @@datadir`
+
+--disable_warnings
+CREATE USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost;
+CREATE USER '""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""'@localhost;
+--enable_warnings
+
+--exec $MYSQL --default-character-set=utf8mb4 --user='ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää' -e "SELECT 'account_A_ran_this' AS note; SHOW WARNINGS;"
+--exec $MYSQL --default-character-set=utf8mb4 --user='""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""' -e "SELECT 'account_B_ran_this' AS note; SHOW WARNINGS;"
+
+SET GLOBAL server_audit_logging= OFF;
+
+--replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOSTNAME"/ /"host":"[^"]*"/"host":"HOST"/ /"username":"root"/"username":"USER"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"tls_version":"[^"]*"/"tls_version":"VERSION"/
+--cat_file $MYSQLD_DATADIR/ment2469_ut.log
+
+--remove_file $MYSQLD_DATADIR/ment2469_ut.log
+
+DROP USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost;
+DROP USER '""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""'@localhost;
+
 UNINSTALL PLUGIN server_audit;

@@ -2156,6 +2156,55 @@ static int writeln_and_lock(char *message, size_t len) noexcept
   return result;
 }
 
+static void fix_string_if_needed(MYSQL_THD thd, const char *field_name,
+                                       const char *str, unsigned int *str_len,
+                                       unsigned int max_len)
+{
+  unsigned int original_len = *str_len;
+  unsigned int i = 0;
+  unsigned int last_valid = 0;
+
+  /* cap it to the maximum length limit */
+  if (*str_len > max_len)
+  {
+    *str_len = max_len;
+  }
+
+  /*
+    Scan forward to ensure it ends on a valid
+    multi byte character boundary.
+  */
+  while (i < *str_len && str && str[i] != '\0')
+  {
+    unsigned char c = (unsigned char)str[i];
+    unsigned int char_len = 1;
+
+    if (c >= 0xC2 && c <= 0xDF)
+      char_len = 2;
+    else if (c >= 0xE0 && c <= 0xEF)
+      char_len = 3;
+    else if (c >= 0xF0 && c <= 0xF4)
+      char_len = 4;
+
+    if (i + char_len > *str_len)
+      break;
+
+    i += char_len;
+    last_valid = i;
+  }
+  *str_len = last_valid;
+
+  if (original_len > *str_len)
+  {
+    internal_stop_logging++;
+    CLIENT_ERROR(1, "Audit log field %s was truncated to fit the character limit.",
+                 MYF(ME_WARNING), field_name);
+    internal_stop_logging--;
+  }
+
+  return;
+}
+
 
 static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                       time_t *ts,
@@ -2173,9 +2222,10 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
   char port_str[16];
 
   /* Buffers for JSON-escaped string fields */
-  char esc_serverhost[HOSTNAME_LENGTH];
-  char esc_username[USERNAME_CHAR_LENGTH];
-  char esc_host[USERNAME_CHAR_LENGTH];
+  char esc_serverhost[2*HOSTNAME_LENGTH];
+  char esc_username[2*USERNAME_CHAR_LENGTH];
+  char esc_host[2*USERNAME_CHAR_LENGTH];
+  char esc_timestamp[MAX_TIMESTAMP_LEN * 2 + 1];
 
   memset(curr_timestamp, 0, sizeof(curr_timestamp));
 
@@ -2194,6 +2244,13 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
   {
     my_snprintf(port_str, sizeof(port_str), "%u", port);
   }
+
+  fix_string_if_needed(thd, "Serverhost", serverhost,
+                       &serverhost_len, HOSTNAME_LENGTH - 1);
+  fix_string_if_needed(thd, "Username", username,
+                       &username_len, USERNAME_CHAR_LENGTH - 1);
+  fix_string_if_needed(thd, "Host", host, &host_len,
+                       USERNAME_CHAR_LENGTH - 1);
 
   /* Escape string fields outside output_type checks so they're always initialized for JSON */
   if (log_format == LOG_FORMAT_JSON)
