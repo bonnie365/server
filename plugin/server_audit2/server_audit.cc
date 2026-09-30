@@ -67,6 +67,9 @@ static void closelog() {}
 
 #endif /*!_WIN32*/
 
+#define AUDIT_ALLOC_ALIGNMENT 4096UL
+#define AUDIT_ALLOC_MASK      (AUDIT_ALLOC_ALIGNMENT - 1)
+
 #include <my_global.h>
 #include <my_base.h>
 #include <typelib.h>
@@ -2769,8 +2772,8 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
   char message_loc[2048];
   char *message= message_loc;
   size_t message_size= sizeof(message_loc);
-  char *uh_buffer;
-  size_t uh_buffer_size;
+  char *escaped_buffer;
+  size_t escaped_buffer_size;
   int result;
   unsigned int query_len;
   char *big_buffer= NULL;
@@ -2801,9 +2804,10 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
   if (query_log_limit > 0 && query_len > query_log_limit)
     query_len= query_log_limit;
 
-  if (query_len > (message_size - csize)/2)
+  if (csize + query_len * 2 + 64 > message_size)
   {
-    size_t big_buffer_alloced= (query_len * 2 + csize + 4095) & ~4095L;
+    size_t required_space= query_len * 2 + csize + 64;
+    size_t big_buffer_alloced= (required_space + AUDIT_ALLOC_MASK) & ~AUDIT_ALLOC_MASK;
     if (!(big_buffer= static_cast<char*>(malloc(big_buffer_alloced))))
       return 0;
 
@@ -2812,10 +2816,10 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
     message_size= big_buffer_alloced;
   }
 
-  uh_buffer= message + csize;
-  uh_buffer_size= message_size - csize;
-  if (query_log_limit > 0 && uh_buffer_size > query_log_limit+2)
-    uh_buffer_size= query_log_limit+2;
+  escaped_buffer= message + csize;
+  escaped_buffer_size= message_size - csize - 64;
+  if (query_log_limit > 0 && escaped_buffer_size > query_log_limit+2)
+    escaped_buffer_size= query_log_limit+2;
 
   switch (filter_query_type(skip_set_statement(cn->query), passwd_keywords))
   {
@@ -2823,32 +2827,32 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
     case SQLCOM_CREATE_USER:
     case SQLCOM_ALTER_USER:
       csize+= escape_string_hide_passwords(cn->query, query_len,
-                                           uh_buffer, uh_buffer_size,
+                                           escaped_buffer, escaped_buffer_size,
                                            "IDENTIFIED", 10, "BY", 2,
                                            "PASSWORD", 8, '(');
       break;
     case SQLCOM_CHANGE_MASTER:
       csize+= escape_string_hide_passwords(cn->query, query_len,
-                                           uh_buffer, uh_buffer_size,
+                                           escaped_buffer, escaped_buffer_size,
                                            "MASTER_PASSWORD", 15, "=", 1,
                                            0, 0, 0);
       break;
     case SQLCOM_CREATE_SERVER:
     case SQLCOM_ALTER_SERVER:
       csize+= escape_string_hide_passwords(cn->query, query_len,
-                                           uh_buffer, uh_buffer_size,
+                                           escaped_buffer, escaped_buffer_size,
                                            "PASSWORD", 8, NULL, 0,
                                            0, 0, 0);
       break;
     case SQLCOM_SET_OPTION:
       csize+= escape_string_hide_passwords(cn->query, query_len,
-                                           uh_buffer, uh_buffer_size,
+                                           escaped_buffer, escaped_buffer_size,
                                            NULL, 0, NULL, 0,
                                            "=", 1, 0);
       break;
     default:
       csize+= escape_string(cn->query, query_len,
-                               uh_buffer, uh_buffer_size); 
+                               escaped_buffer, escaped_buffer_size); 
       break;
   }
   if (log_format == LOG_FORMAT_JSON)
@@ -2875,7 +2879,6 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
 
   return result;
 }
-
 
 static int log_table(MYSQL_THD thd, struct connection_info *cn, const char *type)
 {

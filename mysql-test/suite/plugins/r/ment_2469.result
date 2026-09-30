@@ -342,6 +342,15 @@ SET GLOBAL server_audit_logging= OFF;
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"VERSION"}
 DROP USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost;
 DROP USER '""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""'@localhost;
+#
+# MENT-2911: Assertion `to <= end' failed in size_t
+# my_vsnprintf_ex(CHARSET_INFO *, char *, size_t, const char *,
+# struct __va_list_tag *)
+#
+SET GLOBAL server_audit_file_path= 'a.log';
+SET GLOBAL server_audit_logging= ON;
+SET GLOBAL server_audit_query_log_limit= 0;
+SET GLOBAL server_audit_file_rotations= 0;
 UNINSTALL PLUGIN server_audit;
 Warnings:
 Level	Warning
