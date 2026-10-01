@@ -351,6 +351,44 @@ SET GLOBAL server_audit_file_path= 'a.log';
 SET GLOBAL server_audit_logging= ON;
 SET GLOBAL server_audit_query_log_limit= 0;
 SET GLOBAL server_audit_file_rotations= 0;
+#
+# MENT-2920: Database, table and user fields containing a
+# quote or backslash produce invalid JSON
+#
+SET GLOBAL server_audit_log_format= JSON;
+SET GLOBAL server_audit_logging= ON;
+SET GLOBAL server_audit_file_path= 'server_audit_esc.log';
+DROP DATABASE IF EXISTS `db"1`;
+# 1. Test database creation and connect event with quotes
+CREATE DATABASE `db"1`;
+connect  con_esc,localhost,root,,`db"1`;
+connection default;
+disconnect con_esc;
+# 2. Test table creation and rename event with quotes and backslashes
+USE `db"1`;
+CREATE TABLE `t"old` (a INT);
+RENAME TABLE `db"1`.`t"old` TO `db"1`.`t"new\\name`;
+SET GLOBAL server_audit_logging= OFF;
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","file_path":"server_audit_esc.log","status":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","rotate_size":"1000000","status":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"test","file_rotations":"0","status":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET GLOBAL server_audit_file_path= 'server_audit_esc.log'","error":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"DROP DATABASE IF EXISTS `db\"1`","error":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"CREATE DATABASE `db\"1`","error":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"db\"1","info":"","status":0,"tls_version":""}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"db"1","status":0,"tls_version":""}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"db\"1","query":"USE `db\"1`","error":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CREATE","database":"db\"1","table":"t\"old"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"db\"1","query":"CREATE TABLE `t\"old` (a INT)","error":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"RENAME","database":"db\"1","table":"t\"old","new_database":"db\"1","new_table":"t\"new\\\\name"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"table_stats"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"column_stats"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"index_stats"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"db\"1","query":"RENAME TABLE `db\"1`.`t\"old` TO `db\"1`.`t\"new\\\\name`","error":0}
+# Cleanup
+DROP TABLE IF EXISTS `db"1`.`t"new\\name`;
+DROP DATABASE `db"1`;
+SET GLOBAL server_audit_file_path= 'server_audit.log';
 UNINSTALL PLUGIN server_audit;
 Warnings:
 Level	Warning

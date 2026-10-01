@@ -2343,7 +2343,7 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
 {
   time_t ctime;
   size_t csize;
-  char message[1024], esc_db[256], esc_value[512];;
+  char message[1024], esc_db[256], esc_value[512];
   const char *user= 0;
   const char *host= 0;
   const char *ip= 0;
@@ -2394,9 +2394,9 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
     escape_string(db ? db : "", db_len, esc_db, sizeof(esc_db));
     escape_string(value ? value : "", value ? strlen(value) : 0, esc_value, sizeof(esc_value));
 
-    csize += my_snprintf(message + csize, sizeof(message) - 1- csize,
-                         ",\"database\":\"%.*s\",\"%s\":\"%s\",\"status\":%d}\n",
-                         (int) db_len, esc_db,
+    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                         ",\"database\":\"%s\",\"%s\":\"%s\",\"status\":%d}\n",
+                         esc_db,
                          var_name,
                          esc_value,
                          status);
@@ -2431,6 +2431,9 @@ static int log_proxy(MYSQL_THD thd,
   const char *proxy_user= thd_priv_user(thd, &proxy_user_len);
   size_t proxy_host_len;
   const char *proxy_host= thd_priv_host(thd, &proxy_host_len);
+  char esc_database[NAME_LEN * 2 + 1];
+  char esc_proxy_user[USERNAME_CHAR_LENGTH * 2 + 1];
+  char esc_proxy_host[HOSTNAME_LENGTH * 2 + 1];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2442,18 +2445,25 @@ static int log_proxy(MYSQL_THD thd,
                     0, "PROXY_CONNECT");
   if (log_format == LOG_FORMAT_JSON)
   {
+    escape_string(cn->db.str ? cn->db.str : "", (unsigned int) cn->db.length,
+                  esc_database, sizeof(esc_database));
+    escape_string(proxy_user ? proxy_user : "", (unsigned int) proxy_user_len,
+                  esc_proxy_user, sizeof(esc_proxy_user));
+    escape_string(proxy_host ? proxy_host : "", (unsigned int) proxy_host_len,
+                  esc_proxy_host, sizeof(esc_proxy_host));
+
     if (csize > 0 && message[csize - 1] == '}')
       csize--;
 
     csize += my_snprintf(message + csize,
                          sizeof(message) - 1 - csize,
-                        ",\"database\":\"%.*s\","
-                         "\"proxy_user\":\"%.*s\","
-                         "\"proxy_host\":\"%.*s\","
+                        ",\"database\":\"%s\","
+                         "\"proxy_user\":\"%s\","
+                         "\"proxy_host\":\"%s\","
                         "\"status\":%d}",
-                        (int) cn->db.length, cn->db.str,
-                         (int) proxy_user_len, proxy_user,
-                         (int) proxy_host_len, proxy_host,
+                         esc_database,
+                         esc_proxy_user,
+                         esc_proxy_host,
                          event->status);
   }
   else
@@ -2466,6 +2476,7 @@ static int log_proxy(MYSQL_THD thd,
   }
   return writeln_and_lock(message, csize);
 }
+
 
 static size_t create_tls_obj(const struct mysql_event_connection *ev, char *obj_str, size_t len) {
   size_t obj_len;
@@ -2489,6 +2500,8 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
   char message[1024];
   size_t obj_len;
   char tls_obj[32];
+  char esc_database[NAME_LEN * 2 + 1];
+  char esc_qwe_string[512];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2501,16 +2514,21 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
 
   if (log_format == LOG_FORMAT_JSON)
   {
+    escape_string(cn->db.str ? cn->db.str : "", (unsigned int) cn->db.length,
+                  esc_database, sizeof(esc_database));
+    escape_string(qwe_string ? qwe_string : "", qwe_string ? strlen(qwe_string) : 0,
+                  esc_qwe_string, sizeof(esc_qwe_string));
+
     if (csize > 0 && message[csize - 1] == '}')
       csize--;
 
     csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
-                         ",\"database\":\"%.*s\","
+                         ",\"database\":\"%s\","
                          "\"info\":\"%s\","
                          "\"status\":%d,"
                          "\"tls_version\":\"%.*s\"}",
-                         (int) cn->db.length, cn->db.str,
-                         qwe_string ? qwe_string : "",
+                         esc_database,
+                         esc_qwe_string,
                          event->status,
                          (int) obj_len, tls_obj);
   }
@@ -2780,6 +2798,7 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
   int result;
   unsigned int query_len;
   char *big_buffer= NULL;
+  char esc_database[NAME_LEN * 2 + 1];
 
   csize= log_header(thd, message, message_size-1, &cn->query_time,
                     servhost, servhost_len,
@@ -2790,13 +2809,16 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
 
   if (log_format == LOG_FORMAT_JSON)
   {
+    escape_string(cn->db.str ? cn->db.str : "", (unsigned int) cn->db.length,
+                  esc_database, sizeof(esc_database));
+
     /* Safe overwrite of the closing brace */
    if (csize > 0 && message[csize - 1] == '}')
       csize--;
 
     csize += my_snprintf(message + csize, message_size - 1 - csize,
-                         ",\"database\":\"%.*s\",\"query\":\"",
-                        (int) cn->db.length, cn->db.str);
+                         ",\"database\":\"%s\",\"query\":\"",
+                         esc_database);
   }
   else
   {
@@ -2888,6 +2910,8 @@ static int log_table(MYSQL_THD thd, struct connection_info *cn, const char *type
   size_t csize;
   char message[1024];
   time_t ctime;
+  char esc_database[NAME_LEN * 2 + 1];
+  char esc_table[NAME_LEN * 2 + 1];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2898,14 +2922,18 @@ static int log_table(MYSQL_THD thd, struct connection_info *cn, const char *type
                     cn->thread_id, cn->port, cn->query_id, type);
 
   if (log_format == LOG_FORMAT_JSON)
- {
+  {
+    escape_string(cn->db.str ? cn->db.str : "", (unsigned int)cn->db.length,
+                  esc_database, sizeof(esc_database));
+    escape_string(cn->table.str ? cn->table.str : "", (unsigned int)cn->table.length,
+                  esc_table, sizeof(esc_table));
+
     if (csize > 0 && message[csize-1] == '}')
       csize--;
 
-    csize += my_snprintf(message + csize, sizeof(message) - 1- csize,
-                         ",\"database\":\"%.*s\",\"table\":\"%.*s\"}",
-                        (int)cn->db.length, cn->db.str,
-                        (int)cn->table.length, cn->table.str);
+    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                         ",\"database\":\"%s\",\"table\":\"%s\"}",
+                         esc_database, esc_table);
   }
   else
   {
@@ -2925,6 +2953,10 @@ static int log_rename(MYSQL_THD thd, struct connection_info *cn,
   size_t csize;
   char message[1024];
   time_t ctime;
+  char esc_database[NAME_LEN * 2 + 1];
+  char esc_table[NAME_LEN * 2 + 1];
+  char esc_new_database[NAME_LEN * 2 + 1];
+  char esc_new_table[NAME_LEN * 2 + 1];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2934,17 +2966,26 @@ static int log_rename(MYSQL_THD thd, struct connection_info *cn,
                     cn->query_id, "RENAME");
   if (log_format == LOG_FORMAT_JSON)
   {
+    escape_string(event->database.str ? event->database.str : "", (unsigned int)event->database.length,
+                  esc_database, sizeof(esc_database));
+    escape_string(event->table.str ? event->table.str : "", (unsigned int)event->table.length,
+                  esc_table, sizeof(esc_table));
+    escape_string(event->new_database.str ? event->new_database.str : "", (unsigned int)event->new_database.length,
+                  esc_new_database, sizeof(esc_new_database));
+    escape_string(event->new_table.str ? event->new_table.str : "", (unsigned int)event->new_table.length,
+                  esc_new_table, sizeof(esc_new_table));
+
     if (csize > 0 && message[csize-1] == '}')
       csize--;
     csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-      ",\"database\":\"%.*s\","
-      "\"table\":\"%.*s\","
-      "\"new_database\":\"%.*s\","
-      "\"new_table\":\"%.*s\"}",
-      (int)event->database.length, event->database.str,
-      (int)event->table.length, event->table.str,
-      (int)event->new_database.length, event->new_database.str,
-      (int)event->new_table.length, event->new_table.str);
+      ",\"database\":\"%s\","
+      "\"table\":\"%s\","
+      "\"new_database\":\"%s\","
+      "\"new_table\":\"%s\"}",
+      esc_database,
+      esc_table,
+      esc_new_database,
+      esc_new_table);
   }
   else
   {

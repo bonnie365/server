@@ -270,4 +270,40 @@ close $o;
 EOF
 --exec $MYSQL --force test < $SWEEP > /dev/null 2>&1 || true
 
+--echo #
+--echo # MENT-2920: Database, table and user fields containing a
+--echo # quote or backslash produce invalid JSON
+--echo #
+
+SET GLOBAL server_audit_log_format= JSON;
+SET GLOBAL server_audit_logging= ON;
+SET GLOBAL server_audit_file_path= 'server_audit_esc.log';
+
+--disable_warnings
+DROP DATABASE IF EXISTS `db"1`;
+--enable_warnings
+
+--echo # 1. Test database creation and connect event with quotes
+CREATE DATABASE `db"1`;
+connect (con_esc,localhost,root,,`db"1`);
+connection default;
+disconnect con_esc;
+
+--echo # 2. Test table creation and rename event with quotes and backslashes
+USE `db"1`;
+CREATE TABLE `t"old` (a INT);
+RENAME TABLE `db"1`.`t"old` TO `db"1`.`t"new\\name`;
+
+SET GLOBAL server_audit_logging= OFF;
+
+--let $DATADIR= `SELECT @@datadir`
+--replace_regex /"timestamp":"[0-9]{8} [0-9]{2}:[0-9]{2}:[0-9]{2}"/"timestamp":"TIMESTAMP"/ /"serverhost":"[^"]+"/"serverhost":"SERVERHOST"/ /"username":"[^"]+"/"username":"USERNAME"/ /"host":"[^"]+"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/
+--cat_file $DATADIR/server_audit_esc.log
+
+--echo # Cleanup
+DROP TABLE IF EXISTS `db"1`.`t"new\\name`;
+DROP DATABASE `db"1`;
+SET GLOBAL server_audit_file_path= 'server_audit.log';
+--remove_file $DATADIR/server_audit_esc.log
+
 UNINSTALL PLUGIN server_audit;
