@@ -2307,6 +2307,9 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
 
   if (log_format == LOG_FORMAT_JSON)
   {
+    escape_string(curr_timestamp, strlen(curr_timestamp),
+                  esc_timestamp, sizeof(esc_timestamp));
+
     return my_snprintf(message, message_len,
                        "{\"timestamp\":\"%s\","
                        "\"serverhost\":\"%s\","
@@ -2315,7 +2318,7 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                        "\"connection_id\":%u,"
                        "\"query_id\":%lld,"
                        "\"operation\":\"%s\"}",
-                       curr_timestamp,
+                       esc_timestamp,
                        esc_serverhost,
                        esc_username,
                        esc_host,

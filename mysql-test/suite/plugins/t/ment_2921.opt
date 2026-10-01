@@ -1,0 +1,4 @@
+--plugin-load-add=server_audit2
+--server-audit-log-format=JSON
+--server-audit-logging=ON
+--server-audit-timestamp-format=%Y"%m

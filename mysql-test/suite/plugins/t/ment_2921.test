@@ -1,0 +1,14 @@
+--source include/have_plugin_auth.inc
+--source include/not_embedded.inc
+--source include/not_windows.inc
+
+SET GLOBAL server_audit_file_path= 'server_audit_ts.log';
+
+SELECT 1;
+
+SET GLOBAL server_audit_file_path= 'server_audit.log';
+--let $DATADIR= `SELECT @@datadir`
+--replace_regex /"timestamp":"(?:[^"\\]|\\.)*"/"timestamp":"YY\"MM"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/ /"tls_version":"[^"]*"/"tls_version":"TLS_VERSION"/
+cat_file $DATADIR/server_audit_ts.log;
+remove_file $DATADIR/server_audit_ts.log;
+
