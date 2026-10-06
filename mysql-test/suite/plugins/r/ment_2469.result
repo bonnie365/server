@@ -389,6 +389,34 @@ SET GLOBAL server_audit_logging= OFF;
 DROP TABLE IF EXISTS `db"1`.`t"new\\name`;
 DROP DATABASE `db"1`;
 SET GLOBAL server_audit_file_path= 'server_audit.log';
+#
+# MENT-2922: Control characters in queries and user names
+# are written unescaped, producing invalid JSON
+#
+SET GLOBAL server_audit_file_path= 'issue2.log';
+SET GLOBAL server_audit_output_type= file;
+SET GLOBAL server_audit_log_format= JSON;
+SET GLOBAL server_audit_logging= ON;
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"","file_path":"issue2.log","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"","rotate_size":"1000000","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"","file_rotations":"0","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"","logging":"ON","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SET GLOBAL server_audit_logging= ON","error":ERROR}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SELECT @@datadir","error":ERROR}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc01_\u0001_end'","error":ERROR}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc0b_\u000b_end'","error":ERROR}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc1b_\u001b_end'","error":ERROR}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc00_\u0000_end'","error":ERROR}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
 UNINSTALL PLUGIN server_audit;
 Warnings:
 Level	Warning

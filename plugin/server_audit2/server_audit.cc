@@ -2102,6 +2102,14 @@ static size_t escape_string(const char *str, size_t len, char *buf, size_t buf_l
       *dst++ = '\\';
       *dst++ = esc;
     }
+    else if (c < 0x20)
+    {
+      /* Ensure there is enough space for the 6-character \u00XX escape sequence */
+      if (dst + 6 >= dst_end)
+        break;
+
+      dst += my_snprintf(dst, 7, "\\u00%02x", c);
+    }
     else
     {
       *dst++ = (char)c;
