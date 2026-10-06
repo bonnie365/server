@@ -698,7 +698,7 @@ then
   echo "such as how to tune for performance, high availability, security audits, and code review."
   echo
   echo "You also find detailed documentation about how to use MariaDB Enterprise Server at https://mariadb.com/docs/."
-  echo "The latest information about MariaDB Server is available at https://mariadb.com/kb/en/library/release-notes/."
+  echo "The latest information about MariaDB Server is available at https://mariadb.com/docs/release-notes/enterprise-server."
   echo
 fi
 

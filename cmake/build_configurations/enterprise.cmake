@@ -38,7 +38,7 @@ SET(CPACK_PACKAGE_URL "http://mariadb.com")
 SET(CPACK_PACKAGE_CONTACT "MariaDB Corporation <info@mariadb.com>")
 SET(CPACK_PACKAGE_VENDOR "MariaDB Corporation")
 SET(CPACK_PACKAGE_DESCRIPTION "MariaDB Enterprise Server: a very fast and robust SQL database server.
-  MariaDB documentation can be found at https://mariadb.com/kb/en/
+  MariaDB documentation can be found at https://mariadb.com/docs/
   MariaDB bug reports should be submitted through https://support.mariadb.com/")
 
 # here we're going to unconditionally redefine default source package name
