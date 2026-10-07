@@ -1,0 +1,129 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+# CDR trigger that assigns every column of NEW from OLD.
+#
+# The engine answers HA_ERR_RECORD_IS_THE_SAME when the resolution leaves
+# the located record as it is, which is the resolution applied and not a
+# failure. Three resolution paths run ha_update_row() and all three fold
+# it: UPDATE_UPDATE, INSERT_INSERT and DELETE_UPDATE.
+
+connection master;
+create table t1 (pk int primary key, val int, status varchar(20)) engine=innodb;
+create table cdr_log (id int auto_increment primary key, note varchar(255)) engine=innodb;
+insert into t1 values (1, 100, 'org');
+sync_slave_with_master;
+
+connection slave;
+call mtr.add_suppression("Can.t find record in .t1.");
+SET @save= @@global.slave_run_triggers_for_rbr;
+SET @@global.slave_run_triggers_for_rbr= YES;
+
+--echo # ================================================================
+--echo # 1. UPDATE_UPDATE
+--echo # ================================================================
+--echo # the slave changes the row locally
+set @@session.sql_log_bin= 0;
+update t1 set val= 999, status= 'slave' where pk= 1;
+set @@session.sql_log_bin= 1;
+
+DELIMITER //;
+CREATE TRIGGER t1_upd_upd FOR CONFLICT UPDATE_UPDATE ON t1
+FOR EACH ROW
+BEGIN
+    INSERT INTO cdr_log (note) VALUES ('trigger ran');
+    SET NEW.pk     = OLD.pk;
+    SET NEW.val    = OLD.val;
+    SET NEW.status = OLD.status;
+END//
+DELIMITER ;//
+
+--echo # the master updates the same row
+connection master;
+update t1 set val= 200, status= 'master' where pk= 1;
+sync_slave_with_master;
+
+connection slave;
+--echo # the trigger ran and the applier did not stop
+select note from cdr_log;
+--echo # the slave kept its own values
+select * from t1;
+
+DROP TRIGGER t1_upd_upd;
+delete from cdr_log;
+
+--echo # ================================================================
+--echo # 2. INSERT_INSERT
+--echo # ================================================================
+--echo # the slave already holds the key the master is about to insert
+set @@session.sql_log_bin= 0;
+insert into t1 values (2, 999, 'slave');
+set @@session.sql_log_bin= 1;
+
+DELIMITER //;
+CREATE TRIGGER t1_ins_ins FOR CONFLICT INSERT_INSERT ON t1
+FOR EACH ROW
+BEGIN
+    INSERT INTO cdr_log (note) VALUES ('trigger ran');
+    SET NEW.pk     = OLD.pk;
+    SET NEW.val    = OLD.val;
+    SET NEW.status = OLD.status;
+END//
+DELIMITER ;//
+
+--echo # the master inserts that key
+connection master;
+insert into t1 values (2, 200, 'master');
+sync_slave_with_master;
+
+connection slave;
+--echo # the trigger ran and the applier did not stop
+select note from cdr_log;
+--echo # the slave kept its own row
+select * from t1 where pk= 2;
+
+DROP TRIGGER t1_ins_ins;
+delete from cdr_log;
+
+--echo # ================================================================
+--echo # 3. DELETE_UPDATE
+--echo # ================================================================
+connection master;
+insert into t1 values (3, 300, 'org');
+sync_slave_with_master;
+
+connection slave;
+--echo # the slave changes the row the master is about to delete
+set @@session.sql_log_bin= 0;
+update t1 set val= 999, status= 'slave' where pk= 3;
+set @@session.sql_log_bin= 1;
+
+DELIMITER //;
+CREATE TRIGGER t1_del_upd FOR CONFLICT DELETE_UPDATE ON t1
+FOR EACH ROW
+BEGIN
+    INSERT INTO cdr_log (note) VALUES ('trigger ran');
+    -- the PK assignment is what selects ha_update_row() over the delete
+    SET NEW.pk     = OLD.pk;
+    SET NEW.val    = OLD.val;
+    SET NEW.status = OLD.status;
+END//
+DELIMITER ;//
+
+--echo # the master deletes the row
+connection master;
+delete from t1 where pk= 3;
+sync_slave_with_master;
+
+connection slave;
+--echo # the trigger ran and the applier did not stop
+select note from cdr_log;
+--echo # the slave kept its own row
+select * from t1 where pk= 3;
+
+DROP TRIGGER t1_del_upd;
+SET @@global.slave_run_triggers_for_rbr= @save;
+connection master;
+drop table t1, cdr_log;
+--source include/rpl_end.inc

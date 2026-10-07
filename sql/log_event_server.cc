@@ -7954,8 +7954,11 @@ Write_rows_log_event::write_row(rpl_group_info *rgi,
 	    error= 0;
 	  else if (!trg_error_row)
 	  {
-	    if ((handler_error= table->file->ha_update_row(table->record[1],
-							   table->record[0])))
+	    handler_error= table->file->ha_update_row(table->record[1],
+						      table->record[0]);
+	    if (unlikely(handler_error == HA_ERR_RECORD_IS_THE_SAME))
+	      handler_error= 0;   /* as mysql_update() does */
+	    if (handler_error)
 	      table->file->print_error(handler_error, MYF(0));
 	    else
 	      error= 0;
@@ -8912,6 +8915,8 @@ int Delete_rows_log_event::do_exec_row(rpl_group_info *rgi)
         {
           error= table->file->ha_update_row(table->record[1],
                                             table->record[0]);
+          if (unlikely(error == HA_ERR_RECORD_IS_THE_SAME))
+            error= 0;   /* as mysql_update() does */
         }
 
         if (error)
@@ -9151,8 +9156,16 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
 	{
 	  DBUG_ASSERT(error == HA_ERR_RECORD_CHANGED ||
 		      error == SLAVE_ERR_RECORD_CHANGED);
-	  if ((error= table->file->ha_update_row(table->record[1],
-						 table->record[0])))
+	  error= table->file->ha_update_row(table->record[1],
+					    table->record[0]);
+	  /*
+	    A resolver that keeps the slave's row whole leaves NEW equal to
+	    the located OLD, and the engine says so rather than writing. That
+	    is the resolution applied, not a failure.
+          */
+	  if (unlikely(error == HA_ERR_RECORD_IS_THE_SAME))
+	    error= 0;
+	  if (error)
 	    table->file->print_error(error, MYF(0)); // todo: push to error stack
 	}
 	else
@@ -9225,7 +9238,7 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
   }
   error= m_table->file->ha_update_row(m_table->record[1], m_table->record[0]); // CDR loop for each uk_i^(dup); do call CDR(); goto do_update; done
   tl->trg_event_map= trg_event_map_save;
-  if (unlikely(error == HA_ERR_RECORD_IS_THE_SAME)) // TODO: CDR to handle it too
+  if (unlikely(error == HA_ERR_RECORD_IS_THE_SAME)) // CDR folds it too, above
     error= 0;
   if (!error && m_vers_from_plain && m_table->versioned(VERS_TIMESTAMP))
   {
