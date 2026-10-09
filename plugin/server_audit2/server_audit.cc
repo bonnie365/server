@@ -2323,6 +2323,7 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                        "\"serverhost\":\"%s\","
                        "\"username\":\"%s\","
                        "\"host\":\"%s\","
+                       "\"port\":\"%s\","
                        "\"connection_id\":%u,"
                        "\"query_id\":%lld,"
                        "\"operation\":\"%s\"}",
@@ -2330,6 +2331,7 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                        esc_serverhost,
                        esc_username,
                        esc_host,
+                       port_str,
                        connection_id,
                        query_id,
                        operation ? operation : "");
@@ -2345,7 +2347,6 @@ static size_t log_header(MYSQL_THD thd, char *message, size_t message_len,
                        connection_id, query_id, operation);
   }
 }
-
 
 static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
 {
@@ -2585,6 +2586,7 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
   char message[1024];
   char tls_obj[32];
   size_t obj_len;
+  char esc_database[NAME_LEN * 2 + 1];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2597,14 +2599,18 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
 
   if (log_format == LOG_FORMAT_JSON)
   {
+    escape_string(event->database.str ? event->database.str : "", 
+                  (unsigned int) event->database.length,
+                  esc_database, sizeof(esc_database));
+
     if (csize > 0 && message[csize - 1] == '}')
       csize--;
 
     csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
-                         ",\"database\":\"%.*s\","
+                         ",\"database\":\"%s\","
                          "\"tls_version\":\"%.*s\","
                          "\"status\":%d}",
-                         (int) event->database.length, event->database.str,
+                         esc_database,
                          (int) obj_len, tls_obj,
                          event->status);
   }
