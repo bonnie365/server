@@ -149,11 +149,11 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'GRANT all on *.* to \'user2\
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'GRANT all on *.* to \'user3\'@\'%\'',ID
-TIME,HOSTNAME,user1,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,CONNECT,,,ID
 TIME,HOSTNAME,user1,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
-TIME,HOSTNAME,user2,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,CONNECT,,,ID
 TIME,HOSTNAME,user2,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
-TIME,HOSTNAME,user3,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,CONNECT,,,ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'SELECT 1',ID
 TIME,HOSTNAME,user1,localhost:PORT,ID,ID,QUERY,test,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,user1,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
@@ -180,9 +180,9 @@ TIME,HOSTNAME,user3,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'INSERT INTO d1.t1 VALUES (1)',ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'UPDATE d1.t1 SET id=2',ID
 TIME,HOSTNAME,user3,localhost:PORT,ID,ID,QUERY,test,'DELETE FROM d1.t1',ID
-TIME,HOSTNAME,user1,localhost:PORT,ID,ID,DISCONNECT,test,,ID,
-TIME,HOSTNAME,user2,localhost:PORT,ID,ID,DISCONNECT,test,,ID,
-TIME,HOSTNAME,user3,localhost:PORT,ID,ID,DISCONNECT,test,,ID,
+TIME,HOSTNAME,user1,localhost:PORT,ID,ID,DISCONNECT,test,,ID
+TIME,HOSTNAME,user2,localhost:PORT,ID,ID,DISCONNECT,test,,ID
+TIME,HOSTNAME,user3,localhost:PORT,ID,ID,DISCONNECT,test,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,

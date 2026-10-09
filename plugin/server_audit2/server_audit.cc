@@ -2530,24 +2530,48 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
     if (csize > 0 && message[csize - 1] == '}')
       csize--;
 
-    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
-                         ",\"database\":\"%s\","
-                         "\"info\":\"%s\","
-                         "\"status\":%d,"
-                         "\"tls_version\":\"%.*s\"}",
-                         esc_database,
-                         esc_qwe_string,
-                         event->status,
-                         (int) obj_len, tls_obj);
+    if (qwe_string && qwe_string[0])
+    {
+      csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                           ",\"database\":\"%s\","
+                           "\"info\":\"%s\","
+                           "\"tls_version\":\"%.*s\","
+                           "\"status\":%d}",
+                           esc_database,
+                           esc_qwe_string,
+                           (int) obj_len, tls_obj,
+                           event->status);
+    }
+    else
+    {
+      csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                           ",\"database\":\"%s\","
+                           "\"tls_version\":\"%.*s\","
+                           "\"status\":%d}",
+                           esc_database,
+                           (int) obj_len, tls_obj,
+                           event->status);
+    }
   }
   else
   {
-    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
-      ",%.*s,%s,%d,%.*s",
-      (int)cn->db.length, cn->db.str,
-      qwe_string,
-      event->status,
-      (int)obj_len, tls_obj);
+    if (qwe_string && qwe_string[0])
+    {
+      csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                           ",%.*s,%s,%.*s,%d",
+                           (int) cn->db.length, cn->db.str,
+                           qwe_string,
+                           (int) obj_len, tls_obj,
+                           event->status);
+    }
+    else
+    {
+      csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                           ",%.*s,%.*s,%d",
+                           (int) cn->db.length, cn->db.str,
+                           (int) obj_len, tls_obj,
+                           event->status);
+    }
   }
   return writeln_and_lock(message, csize);
 }
@@ -2578,17 +2602,19 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
 
     csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
                          ",\"database\":\"%.*s\","
-                         "\"status\":%d,"
-                         "\"tls_version\":\"%.*s\"}",
+                         "\"tls_version\":\"%.*s\","
+                         "\"status\":%d}",
                          (int) event->database.length, event->database.str,
-                         event->status,
-                         (int) obj_len, tls_obj);
+                         (int) obj_len, tls_obj,
+                         event->status);
   }
   else
   {
-    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-     ",%.*s,,%d,%.*s", (int) event->database.length,event->database.str,
-      event->status, (int) obj_len, tls_obj);
+    csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                         ",%.*s,%.*s,%d",
+                         (int) event->database.length, event->database.str,
+                         (int) obj_len, tls_obj,
+                         event->status);
   }
   return writeln_and_lock(message, csize);
 }

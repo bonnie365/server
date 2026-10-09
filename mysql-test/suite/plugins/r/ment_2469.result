@@ -165,10 +165,10 @@ drop table t3;
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"prepare stmt from @q","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 5","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"deallocate prepare stmt","error":0}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":0,"tls_version":"TLS_VERSION"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":0,"tls_version":"TLS_VERSION"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","info":"","status":1045,"tls_version":"TLS_VERSION"}
-{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"TLS_VERSION"}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","tls_version":"TLS_VERSION","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","tls_version":"TLS_VERSION","status":0}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","tls_version":"TLS_VERSION","status":1045}
+{"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","tls_version":"TLS_VERSION","status":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_filters"}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"INSERT INTO mysql.server_audit_filters VALUES ('f1','{\"connect_event\":\"DISCONNECT\",\"table_event\":[\"READ\",\"WRITE\"]}')","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"server_audit_users"}
@@ -246,11 +246,11 @@ line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host"
 is_valid_json	1
 line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"GRANT SELECT ON *.* TO ment2469_dummy\"user@HOSTNAME","error":0}
 is_valid_json	1
-line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","info":"","status":0,"tls_version":""}
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","tls_version":"","status":0}
 is_valid_json	1
 line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"select 555010 as issue010_marker","error":0}
 is_valid_json	1
-line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":0,"tls_version":""}
+line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"ment2469_dummy\"user","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","tls_version":"","status":0}
 is_valid_json	1
 line	{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"root","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"DROP USER ment2469_dummy\"user@HOSTNAME","error":0}
 is_valid_json	1
@@ -332,14 +332,14 @@ SET GLOBAL server_audit_logging= OFF;
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"roles_mapping"}
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"WRITE","database":"mysql","table":"global_priv"}
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"USER","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"CREATE USER '\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"'@localhost","error":0}
-{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","info":"","status":0,"tls_version":"VERSION"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","tls_version":"VERSION","status":0}
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SELECT 'account_A_ran_this' AS note","error":0}
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SHOW WARNINGS","error":0}
-{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"VERSION"}
-{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","info":"","status":0,"tls_version":"VERSION"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","tls_version":"VERSION","status":0}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"","tls_version":"VERSION","status":0}
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SELECT 'account_B_ran_this' AS note","error":0}
 {"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SHOW WARNINGS","error":0}
-{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":0,"tls_version":"VERSION"}
+{"timestamp":"TIME","serverhost":"HOSTNAME","username":"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","tls_version":"VERSION","status":0}
 DROP USER 'ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää'@localhost;
 DROP USER '""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""'@localhost;
 #
@@ -375,8 +375,8 @@ SET GLOBAL server_audit_logging= OFF;
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET GLOBAL server_audit_file_path= 'server_audit_esc.log'","error":0}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"DROP DATABASE IF EXISTS `db\"1`","error":0}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"CREATE DATABASE `db\"1`","error":0}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"db\"1","info":"","status":0,"tls_version":""}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"db"1","status":0,"tls_version":""}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"db\"1","tls_version":"","status":0}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"db"1","tls_version":"","status":0}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"db\"1","query":"USE `db\"1`","error":0}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CREATE","database":"db\"1","table":"t\"old"}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"db\"1","query":"CREATE TABLE `t\"old` (a INT)","error":0}
@@ -403,20 +403,20 @@ SET GLOBAL server_audit_logging= ON;
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"AUDIT_CONFIG","database":"","logging":"ON","status":STATUS}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SET GLOBAL server_audit_logging= ON","error":ERROR}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"","query":"SELECT @@datadir","error":ERROR}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","info":"","status":STATUS,"tls_version":"TLS"}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","status":STATUS,"tls_version":"TLS"}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"FAILED_CONNECT","database":"","tls_version":"TLS","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"","tls_version":"TLS","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","tls_version":"TLS","status":STATUS}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc01_\u0001_end'","error":ERROR}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","tls_version":"TLS","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","tls_version":"TLS","status":STATUS}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc0b_\u000b_end'","error":ERROR}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","tls_version":"TLS","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","tls_version":"TLS","status":STATUS}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc1b_\u001b_end'","error":ERROR}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","info":"","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","tls_version":"TLS","status":STATUS}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"CONNECT","database":"test","tls_version":"TLS","status":STATUS}
 {"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 'cc00_\u0000_end'","error":ERROR}
-{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","status":STATUS,"tls_version":"TLS"}
+{"timestamp":"TIMESTAMP","serverhost":"SERVERHOST","username":"USERNAME","host":"HOST","connection_id":ID,"query_id":ID,"operation":"DISCONNECT","database":"test","tls_version":"TLS","status":STATUS}
 UNINSTALL PLUGIN server_audit;
 Warnings:
 Level	Warning

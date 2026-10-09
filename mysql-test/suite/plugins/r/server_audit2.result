@@ -505,10 +505,10 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'truncate mysql.server_audit_
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,reload_filters=ON,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SHOW GLOBAL STATUS LIKE "server_audit%"',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID,
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID,
-TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID
+TIME,HOSTNAME,no_such_user,localhost:PORT,ID,ID,DISCONNECT,,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,CREATE,test,t1,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'create table t1 (id int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,CREATE,test,t2,
@@ -551,7 +551,7 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,DROP,test,t2,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'drop table renamed_t1, t2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'show variables like \'server_audit%\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'create database sa_db',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,test,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,test,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,CREATE,test,t1,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'create table t1 (id2 int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,test,t1,
@@ -583,7 +583,7 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,mysql,proc,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proc,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,event,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'drop database sa_db',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'create database sa_db',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'use sa_db',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
@@ -689,15 +689,15 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'CREATE USER plug_dest IDENTIFIED BY *****',ID
-TIME,HOSTNAME,plug,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID,
-TIME,HOSTNAME,plug,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,plug,localhost:PORT,ID,ID,FAILED_CONNECT,,,ID
+TIME,HOSTNAME,plug,localhost:PORT,ID,ID,DISCONNECT,,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'GRANT PROXY ON plug_dest TO plug',ID
-TIME,HOSTNAME,plug,localhost:PORT,ID,ID,CONNECT,,,ID,
+TIME,HOSTNAME,plug,localhost:PORT,ID,ID,CONNECT,,,ID
 TIME,HOSTNAME,plug,localhost:PORT,ID,ID,PROXY_CONNECT,,`plug_dest`@`%`,ID
 TIME,HOSTNAME,plug,localhost:PORT,ID,ID,QUERY,,'select USER(),CURRENT_USER()',ID
-TIME,HOSTNAME,plug,localhost:PORT,ID,ID,DISCONNECT,,,ID,
+TIME,HOSTNAME,plug,localhost:PORT,ID,ID,DISCONNECT,,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
@@ -722,10 +722,10 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'CREATE USER ssl_user1@localhost require SSL',ID
-TIME,HOSTNAME,ssl_user1,localhost:PORT,ID,ID,CONNECT,,,ID,TLS_VERSION
+TIME,HOSTNAME,ssl_user1,localhost:PORT,ID,ID,CONNECT,,TLS_VERSION,ID
 TIME,HOSTNAME,ssl_user1,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE \'Ssl_version\'',ID
 TIME,HOSTNAME,ssl_user1,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE \'Ssl_cipher\'',ID
-TIME,HOSTNAME,ssl_user1,localhost:PORT,ID,ID,DISCONNECT,,,ID,TLS_VERSION
+TIME,HOSTNAME,ssl_user1,localhost:PORT,ID,ID,DISCONNECT,,TLS_VERSION,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
@@ -826,10 +826,10 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,READ,sa_db,t1,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select * from t1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select * from t1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,CONNECT,mysql,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,sa_db,t1,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,mysql,'insert into sa_db.t1 values (1, \'one\')',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,DISCONNECT,mysql,,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,file_path=server_audit.log,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,rotate_size=1000000,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,file_rotations=9,ID
