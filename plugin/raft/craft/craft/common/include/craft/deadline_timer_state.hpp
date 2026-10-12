@@ -32,9 +32,12 @@
  * 2) Deadline timers as implemented in Asio 1.14.1 have a bit nasty
  *    property: The timer hander may be called after the cancel call
  *    if the timer was about to expire or just expired before cancel
- *    call and the handler invocation was waiting in queue. This
- *    requires some extra care to be dealt with and is handled
- *    internally by the deadline timer state class.
+ *    call and the handler invocation was waiting in queue. Asio
+ *    cannot cancel such a completion and passes it a success status,
+ *    so it is indistinguishable from a genuine expiration. This class
+ *    deals with it by tagging every wait it starts with a generation
+ *    number. A completion whose generation is no longer the current
+ *    one is discarded.
  */
 
 #ifndef CRAFT_DEADLINE_TIMER_STATE_HPP
@@ -42,6 +45,7 @@
 
 #include "craft/io_service.hpp"
 
+#include <cstdint>
 #include <memory>
 
 namespace craft {
@@ -116,6 +120,8 @@ public:
   {
     if (is_active())
       cancel();
+    // Discard a completion which is already waiting in the queue.
+    ++generation_;
     handler_func_ = nullptr;
   }
 
@@ -148,6 +154,10 @@ public:
 private:
   void do_expires_from_now(std::chrono::microseconds, std::function<void()>);
   void do_reset(std::chrono::microseconds);
+  /** Start a wait on the underlying timer for the next generation. */
+  void do_async_wait();
+  /** Completion of a wait started by do_async_wait(). */
+  void handle_expiry(std::uint64_t generation);
   void do_notify_start() const;
   void do_notify_stop() const;
 
@@ -156,6 +166,8 @@ private:
   std::shared_ptr<IoService::deadline_timer> timer_;
   Clock::time_point expires_at_;
   std::function<void()> handler_func_;
+  /** Generation of the wait which is currently in progress. */
+  std::uint64_t generation_;
 };
 
 } // namespace craft

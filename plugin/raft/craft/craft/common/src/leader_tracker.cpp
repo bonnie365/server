@@ -71,6 +71,12 @@ void craft::LeaderTracker::update_cluster_addresses(const std::vector<Address>& 
   schedule_reconnect();
 }
 
+void craft::LeaderTracker::stop_tracking()
+{
+  tracking_stopped_ = true;
+  update_cluster_addresses({});
+}
+
 void craft::LeaderTracker::schedule_reconnect()
 {
   if (cluster_addresses_.empty() || reconnect_timer_state_->is_active()) {
@@ -181,7 +187,16 @@ void craft::LeaderTracker::visit(
   current_leader_ = lrr->current_leader();
   Service leader_server { current_leader_.id(), "server",
     current_leader_.address(), false , SegmentId {}};
-  if (servers_.find(leader_server) == servers_.end()) {
+  // Reconnect unless stop_tracking() has been called: a connection opened
+  // past that point is never closed by anything, and keeps the owning
+  // io_service's run() from ever going idle, so a result already in
+  // flight when tracking stopped must not start one. A tracker that
+  // never calls stop_tracking() -- mraft::Server's own tracker, or one
+  // mid-reconfiguration with update_cluster_addresses({}) for a
+  // transient "no addresses right now" -- relies on this reconnect to
+  // reach a leader it only ever learns about from a LeaderRequestResult.
+  if (!tracking_stopped_
+      && servers_.find(leader_server) == servers_.end()) {
     io_service_.cluster_connect(
       current_leader_.id(), current_leader_.address());
   }

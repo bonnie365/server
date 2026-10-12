@@ -540,6 +540,109 @@ BOOST_FIXTURE_TEST_CASE(
   BOOST_REQUIRE(passive_handler_called);
 }
 
+// A LeaderRequestResult already in flight when tracking is stopped must
+// not trigger a fresh cluster_connect(): nothing ever closes that
+// connection, which is what hung mariadb-raft-sst's own ios.run() in the
+// field (MGL-199) -- stop_tracking() and cluster_disconnect() had already
+// run, so the new connection outlived every teardown that was supposed to
+// end the process.
+// STEPS:
+// - Bring current_leader_ to (server1, term=1), connected.
+// - Stop tracking: stop_tracking() then on_disconnect() for server1,
+//   matching sst.cpp's own teardown order.
+// - Deliver a late LRR for the same (server1, term=1).
+// - Assert cluster_connect() is not called.
+BOOST_FIXTURE_TEST_CASE(
+  leader_tracker_visit_after_tracking_stopped_does_not_reconnect,
+  leader_tracker_fixture)
+{
+  craft::ServiceList services { make_service({"server1"}, "server") };
+  leader_tracker.on_connect(services);
+  post_on_connect_common(leader_tracker, io_service, craft::Id("server1"));
+  BOOST_REQUIRE(leader_tracker.current_leader().id() == craft::Id("server1"));
+
+  leader_tracker.stop_tracking();
+  leader_tracker.on_disconnect(services);
+
+  bool connect_called { false };
+  io_service.expect_connect
+    = [&connect_called](const auto&, const auto&) { connect_called = true; };
+
+  auto lrr = std::make_shared<craft::LeaderRequestResult>(
+    craft::Id("server1"), craft::RpcId {},
+    craft::LeaderInfo(craft::Id("server1"), craft::Address {}, craft::Term(1)));
+  leader_tracker.on_recv(lrr);
+
+  BOOST_REQUIRE(! connect_called);
+}
+
+// mraft::Server's own tracker never calls update_cluster_addresses() or
+// stop_tracking(): it connects once per --cluster-address itself
+// (server.cpp) and relies on visit() to open a connection to a leader it
+// only learns about from a LeaderRequestResult -- joining via a
+// follower's address only is exactly this case. cluster_addresses_ is
+// therefore always empty for this tracker, and must not be mistaken for
+// "tracking was stopped".
+// STEPS:
+// - Fixture never calls update_cluster_addresses() or stop_tracking();
+//   cluster_addresses_ stays empty for the whole test.
+// - Deliver an LRR naming a leader not yet in servers_.
+// - Assert cluster_connect() is called.
+BOOST_FIXTURE_TEST_CASE(
+  leader_tracker_visit_connects_when_addresses_never_set,
+  leader_tracker_fixture)
+{
+  bool connect_called { false };
+  io_service.expect_connect
+    = [&connect_called](const auto&, const auto&) { connect_called = true; };
+
+  auto lrr = std::make_shared<craft::LeaderRequestResult>(
+    craft::Id("server1"), craft::RpcId {},
+    craft::LeaderInfo(craft::Id("server1"),
+      craft::Address { "127.0.0.1", 10001 }, craft::Term(1)));
+  leader_tracker.on_recv(lrr);
+
+  BOOST_REQUIRE(leader_tracker.current_leader().id() == craft::Id("server1"));
+  BOOST_REQUIRE(connect_called);
+}
+
+// A caller that uses update_cluster_addresses({}) for a transient "no
+// addresses right now" state -- e.g. a long-running tracker reacting to a
+// cluster config-change event, as opposed to sst.cpp's one-way shutdown
+// -- must still get a reconnect from visit(): only stop_tracking() is a
+// permanent "done with this tracker" signal, not any call that happens to
+// pass an empty list.
+// STEPS:
+// - Bring current_leader_ to (server1, term=1), connected.
+// - update_cluster_addresses({}) without stop_tracking(), then
+//   on_disconnect() for server1 (as a real caller would when its address
+//   list is temporarily empty).
+// - Deliver a late LRR for the same (server1, term=1).
+// - Assert cluster_connect() is called.
+BOOST_FIXTURE_TEST_CASE(
+  leader_tracker_visit_reconnects_after_transient_empty_address_list,
+  leader_tracker_fixture)
+{
+  craft::ServiceList services { make_service({"server1"}, "server") };
+  leader_tracker.on_connect(services);
+  post_on_connect_common(leader_tracker, io_service, craft::Id("server1"));
+  BOOST_REQUIRE(leader_tracker.current_leader().id() == craft::Id("server1"));
+
+  leader_tracker.update_cluster_addresses({});
+  leader_tracker.on_disconnect(services);
+
+  bool connect_called { false };
+  io_service.expect_connect
+    = [&connect_called](const auto&, const auto&) { connect_called = true; };
+
+  auto lrr = std::make_shared<craft::LeaderRequestResult>(
+    craft::Id("server1"), craft::RpcId {},
+    craft::LeaderInfo(craft::Id("server1"), craft::Address {}, craft::Term(1)));
+  leader_tracker.on_recv(lrr);
+
+  BOOST_REQUIRE(connect_called);
+}
+
 BOOST_FIXTURE_TEST_CASE(leader_tracker_broadcast_group_empty, leader_tracker_fixture)
 {
   craft::ServiceList services { craft::Service { craft::Id("server1"), "server",

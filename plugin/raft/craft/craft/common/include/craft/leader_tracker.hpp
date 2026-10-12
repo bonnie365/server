@@ -86,6 +86,17 @@ public:
   /** Update cluster addresses where leader tracker will try to connect */
   void update_cluster_addresses(const std::vector<Address>& addresses);
 
+  /** Stop tracking for good: clears the cluster address list (so the
+   * periodic reconnect timer stops re-arming, same as
+   * update_cluster_addresses({})) and also tells visit() to stop opening
+   * a fresh connection for a LeaderRequestResult that is already in
+   * flight -- nothing is left to ever close such a connection once the
+   * owner has called this. Unlike update_cluster_addresses({}), which a
+   * caller may legitimately pass for a transient "no addresses right
+   * now" state while still actively tracking, this is a one-way,
+   * explicit "I am done with this tracker" signal. */
+  void stop_tracking();
+
   /** Register active @p handler. The handler gets notified on leader change
    * until it gets deregistered if it has reset the timer by using
    * reset_timer().
@@ -143,6 +154,14 @@ private:
    * based on cluster address seed list, and after that maintained
    * based on CcEvent server list */
   std::vector<Address> cluster_addresses_;
+  /* Set only by stop_tracking(). Deliberately separate from
+   * cluster_addresses_.empty(): a tracker that never calls
+   * update_cluster_addresses() at all (mraft::Server's own tracker,
+   * which connects once per --cluster-address itself and relies on
+   * visit() below to reach a leader learned from a LeaderRequestResult)
+   * also has an always-empty cluster_addresses_, for an unrelated
+   * reason, and must not be mistaken for "stopped". */
+  bool tracking_stopped_{false};
   const std::string op_context_;
   std::shared_ptr<IoServiceConnectionHandler> connection_handler_;
   std::set<LeaderTrackerHandler*> handlers_;

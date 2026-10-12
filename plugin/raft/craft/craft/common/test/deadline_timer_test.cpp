@@ -301,3 +301,64 @@ BOOST_FIXTURE_TEST_CASE(test_deadline_timer_expires_from_now_after_cancel,
   state->expires_from_now(
     std::chrono::seconds(2), [&called]() { called = true; });
 }
+
+// A wait which the io_service has already completed cannot be canceled.
+// Its completion must not call the handler after the timer state has
+// been canceled and armed again.
+BOOST_FIXTURE_TEST_CASE(test_deadline_timer_state_stale_completion,
+  deadline_timer_state_fixture)
+{
+  size_t called {};
+  state->expires_from_now(std::chrono::seconds(1), [&called]() { ++called; });
+
+  /* Copy of the completion the io_service holds. The timer expires and
+   * the io_service queues the completion, but does not call it yet. */
+  auto stale { timer->handlers.front() };
+  inc_time(std::chrono::seconds(1));
+
+  // Cancel and arm again, the way a handler does when it re-evaluates.
+  state->cancel();
+  state->expires_from_now(std::chrono::seconds(1), [&called]() { ++called; });
+
+  // The new expiration time passes before the stale completion runs.
+  inc_time(std::chrono::seconds(2));
+  stale();
+  BOOST_REQUIRE(called == 0);
+  BOOST_REQUIRE(state->is_active());
+
+  // The wait from the second arming is not affected.
+  io_service.run_one();
+  BOOST_REQUIRE(called == 1);
+  BOOST_REQUIRE(! state->is_active());
+}
+
+// Same as above with a handler which arms the timer again. A stale
+// completion used to call the handler here, and the handler then armed
+// the timer while the wait from the previous arming was still in
+// progress.
+BOOST_FIXTURE_TEST_CASE(test_deadline_timer_state_stale_completion_rearms,
+  deadline_timer_state_fixture)
+{
+  size_t called {};
+  std::function<void()> arm;
+  arm = [&]() {
+    ++called;
+    state->expires_from_now(std::chrono::seconds(1), arm);
+  };
+  state->expires_from_now(std::chrono::seconds(1), arm);
+
+  auto stale { timer->handlers.front() };
+  inc_time(std::chrono::seconds(1));
+
+  state->cancel();
+  state->expires_from_now(std::chrono::seconds(1), arm);
+
+  inc_time(std::chrono::seconds(2));
+  stale();
+  BOOST_REQUIRE(called == 0);
+  BOOST_REQUIRE(state->is_active());
+
+  io_service.run_one();
+  BOOST_REQUIRE(called == 1);
+  BOOST_REQUIRE(state->is_active());
+}

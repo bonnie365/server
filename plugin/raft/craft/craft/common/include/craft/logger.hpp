@@ -112,6 +112,9 @@ public:
   /** Set logging function */
   static void logger_fn(LoggerFn logger_fn);
 
+  /** Get the currently configured logging function. */
+  static LoggerFn logger_fn() { return logger_fn_; }
+
   /** Get logging level. */
   static enum level level() { return level_; }
 

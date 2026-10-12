@@ -30,6 +30,7 @@ craft::DeadlineTimerState::DeadlineTimerState(
   , timer_(io_service.make_deadline_timer(name_.c_str()))
   , expires_at_(craft::Clock::time_point::max())
   , handler_func_()
+  , generation_(0)
 {
 }
 
@@ -40,6 +41,7 @@ craft::DeadlineTimerState::DeadlineTimerState(IoService& io_service,
   , timer_(timer)
   , expires_at_(craft::Clock::time_point::max())
   , handler_func_()
+  , generation_(0)
 {
 }
 
@@ -54,37 +56,14 @@ void craft::DeadlineTimerState::do_expires_from_now(
 {
   NLOG_DEBUG_F(timer_->name(), "dlt_state") << "expires_from_now";
   assert(expires_at_ == craft::Clock::time_point::max());
-  handler_func_ = [self = shared_from_this(), handler = std::move(handler)]() {
-    NLOG_DEBUG_F(self->timer_->name(), "dlt_state") << "handle";
-    // Was canceled before this handler was called
-    if (self->expires_at_ == craft::Clock::time_point::max()) {
-      NLOG_DEBUG_F(self->timer_->name(), "dlt_state") << "handle canceled";
-      assert(! self->handler_func_);
-      return;
-    }
-    auto remaining {
-      self->remaining_until_expiration<std::chrono::microseconds>()
-    };
-    // Was reset with later expiration time
-    if (remaining > std::chrono::microseconds(0)) {
-      NLOG_DEBUG_F(self->timer_->name(), "dlt_state")
-        << "handle remaining " << remaining.count();
-      self->timer_->expires_from_now(remaining);
-      self->do_notify_start();
-      self->timer_->async_wait(self->handler_func_);
-      return;
-    }
-    NLOG_DEBUG_F(self->timer_->name(), "dlt_state") << "handle call handler";
-    self->expires_at_ = craft::Clock::time_point::max();
-    self->do_notify_stop();
-    handler();
-  };
+  handler_func_ = std::move(handler);
   expires_at_ = io_service_.clock_source().cur_time() + duration;
-  auto check { timer_->expires_from_now(duration) };
-  assert(check == 0);
-  (void)check;
+  /* The return value is the number of waits which were canceled. It may
+   * be non-zero: a wait from an earlier generation stays in progress
+   * until Asio completes it. do_async_wait() makes it stale. */
+  timer_->expires_from_now(duration);
   do_notify_start();
-  timer_->async_wait(handler_func_);
+  do_async_wait();
 }
 
 void craft::DeadlineTimerState::do_reset(std::chrono::microseconds duration)
@@ -101,23 +80,68 @@ void craft::DeadlineTimerState::do_reset(std::chrono::microseconds duration)
     return;
   }
 
-  if (is_active()) {
-    timer_->cancel();
-  }
   timer_->expires_from_now(duration);
   expires_at_ = io_service_.clock_source().cur_time() + duration;
   do_notify_start();
-  timer_->async_wait(handler_func_);
+  do_async_wait();
 }
 
 void craft::DeadlineTimerState::cancel()
 {
   NLOG_DEBUG_F(timer_->name(), "dlt_state") << "cancel";
   assert(handler_func_);
+  /* A wait which Asio has already completed cannot be canceled here, so
+   * the return value is not conclusive. The new generation is what makes
+   * such a completion stale and keeps the promise of this method. */
   timer_->cancel();
+  ++generation_;
   handler_func_ = nullptr;
   expires_at_ = craft::Clock::time_point::max();
   do_notify_stop();
+}
+
+void craft::DeadlineTimerState::do_async_wait()
+{
+  const auto generation { ++generation_ };
+  timer_->async_wait([self = shared_from_this(), generation]() {
+    self->handle_expiry(generation);
+  });
+}
+
+void craft::DeadlineTimerState::handle_expiry(std::uint64_t generation)
+{
+  NLOG_DEBUG_F(timer_->name(), "dlt_state") << "handle";
+  /* The timer was canceled or re-armed after this wait was started,
+   * and Asio had already completed the wait by then. */
+  if (generation != generation_) {
+    NLOG_DEBUG_F(timer_->name(), "dlt_state")
+      << "handle stale generation " << generation << ", current "
+      << generation_;
+    return;
+  }
+  // Was canceled before this handler was called
+  if (expires_at_ == craft::Clock::time_point::max()) {
+    NLOG_DEBUG_F(timer_->name(), "dlt_state") << "handle canceled";
+    assert(! handler_func_);
+    return;
+  }
+  auto remaining { remaining_until_expiration<std::chrono::microseconds>() };
+  // Was reset with later expiration time
+  if (remaining > std::chrono::microseconds(0)) {
+    NLOG_DEBUG_F(timer_->name(), "dlt_state")
+      << "handle remaining " << remaining.count();
+    timer_->expires_from_now(remaining);
+    do_notify_start();
+    do_async_wait();
+    return;
+  }
+  NLOG_DEBUG_F(timer_->name(), "dlt_state") << "handle call handler";
+  expires_at_ = craft::Clock::time_point::max();
+  do_notify_stop();
+  /* Copy the handler before the call. The handler may re-arm or cancel
+   * this timer, which overwrites or clears handler_func_. */
+  auto handler { handler_func_ };
+  handler();
 }
 
 std::string craft::DeadlineTimerState::status() const

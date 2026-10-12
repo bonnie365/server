@@ -1312,7 +1312,7 @@ static int raft_status_init(void *p)
   return 0;
 }
 
-#define RAFT_PLUGIN_MATURITY MariaDB_PLUGIN_MATURITY_GAMMA
+#define RAFT_PLUGIN_MATURITY MariaDB_PLUGIN_MATURITY_STABLE
 #define RAFT_PLUGIN_AUTHOR "MariaDB plc"
 /* RAFT_PLUGIN_VERSION and RAFT_PLUGIN_AUTH_VERSION come from raft_version.h,
    derived from the vendored craft MARIADB_RAFT_VERSION. */
