@@ -168,6 +168,8 @@ connection con_evil;
 select 555010 as issue010_marker;
 disconnect con_evil;
 connection default;
+--let $count_sessions= 1
+--source include/wait_until_count_sessions.inc
 
 DROP USER 'ment2469_dummy"user'@'localhost';
 
