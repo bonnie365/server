@@ -2078,10 +2078,10 @@ static size_t escape_string(const char *str, size_t len, char *buf, size_t buf_l
     return 0;
 
   if (!str || len == 0)
-  {
-    *buf = '\0';
-    return 0;
-  }
+    {
+      *buf = '\0';
+      return 0;
+    }
 
   const char *src = str;
   const char *end = str + len;
@@ -2095,26 +2095,63 @@ static size_t escape_string(const char *str, size_t len, char *buf, size_t buf_l
 
     if (esc)
     {
-      /* Needs 2 bytes available: '\\' and 'esc' */
       if (dst + 1 >= dst_end)
         break;
-
       *dst++ = '\\';
       *dst++ = esc;
+      src++;
     }
     else if (c < 0x20)
     {
-      /* Ensure there is enough space for the 6-character \u00XX escape sequence */
       if (dst + 6 >= dst_end)
         break;
-
       dst += my_snprintf(dst, 7, "\\u00%02x", c);
+      src++;
+    }
+    else if (c >= 0x80)
+    {
+      /* Check for valid UTF-8 multi-byte sequence length */
+      size_t char_len = 0;
+      if ((c & 0xE0) == 0xC0) char_len = 2;
+      else if ((c & 0xF0) == 0xE0) char_len = 3;
+      else if ((c & 0xF8) == 0xF0) char_len = 4;
+
+      int valid_utf8 = 0;
+      if (char_len > 0 && (size_t)(end - src) >= char_len)
+      {
+        valid_utf8 = 1;
+        for (size_t i = 1; i < char_len; i++)
+        {
+          if (((unsigned char)src[i] & 0xC0) != 0x80)
+          {
+            valid_utf8 = 0;
+            break;
+          }
+        }
+      }
+
+      if (valid_utf8)
+      {
+        /* Copy valid multi-byte UTF-8 character as-is */
+        if (dst + char_len > dst_end)
+          break;
+        for (size_t i = 0; i < char_len; i++)
+          *dst++ = *src++;
+      }
+      else
+      {
+        /* Escape invalid/non-UTF8 high bytes as \u00XX */
+        if (dst + 6 >= dst_end)
+          break;
+        dst += my_snprintf(dst, 7, "\\u00%02x", c);
+        src++;
+      }
     }
     else
     {
       *dst++ = (char)c;
+      src++;
     }
-    src++;
   }
 
   *dst = '\0';
@@ -2352,7 +2389,10 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
 {
   time_t ctime;
   size_t csize;
-  char message[1024], esc_db[256], esc_value[512];
+  char message[8192];
+  char esc_db[1024];
+  char esc_value[4096];
+  
   const char *user= 0;
   const char *host= 0;
   const char *ip= 0;
@@ -2390,7 +2430,7 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
   if (!ip) ip= "";
   if (!db) db= "";
 
-  csize= log_header(thd, message, sizeof(message)-1, &ctime,
+  csize= log_header(thd, message, sizeof(message) - 1, &ctime,
                     servhost, servhost_len, user, (uint) strlen(user),
                     host, (uint) strlen(host), ip, (uint) strlen(ip), id, 0, 0,
                     "AUDIT_CONFIG");
@@ -2406,15 +2446,16 @@ static int log_config(MYSQL_THD thd, const char *var_name, const char *value)
     csize += my_snprintf(message + csize, sizeof(message) - 1 - csize,
                          ",\"database\":\"%s\",\"%s\":\"%s\",\"status\":%d}\n",
                          esc_db,
-                         var_name,
+                         var_name ? var_name : "",
                          esc_value,
                          status);
   }
   else
   {
-    csize+= my_snprintf(message+csize, sizeof(message) - 1 - csize,
-    ",%.*s,%s=%s,%d\n", (int) db_len, db, var_name, value, status);
+    csize+= my_snprintf(message + csize, sizeof(message) - 1 - csize,
+                        ",%.*s,%s=%s,%d\n", (int) db_len, db, var_name ? var_name : "", value ? value : "", status);
   }
+
   return write_log(message, csize);
 }
 
@@ -2434,15 +2475,16 @@ static int log_proxy(MYSQL_THD thd,
 {
   time_t ctime;
   size_t csize;
-  char message[1024];
+  char message[8192];
 
   size_t proxy_user_len;
   const char *proxy_user= thd_priv_user(thd, &proxy_user_len);
   size_t proxy_host_len;
   const char *proxy_host= thd_priv_host(thd, &proxy_host_len);
-  char esc_database[NAME_LEN * 2 + 1];
-  char esc_proxy_user[USERNAME_CHAR_LENGTH * 2 + 1];
-  char esc_proxy_host[HOSTNAME_LENGTH * 2 + 1];
+  
+  char esc_database[1024];
+  char esc_proxy_user[1024];
+  char esc_proxy_host[1024];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2506,11 +2548,11 @@ static int log_connection(MYSQL_THD thd, const struct connection_info *cn,
 {
   time_t ctime;
   size_t csize;
-  char message[1024];
+  char message[8192];
   size_t obj_len;
   char tls_obj[32];
-  char esc_database[NAME_LEN * 2 + 1];
-  char esc_qwe_string[512];
+  char esc_database[1024];
+  char esc_qwe_string[1024];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2583,10 +2625,10 @@ static int log_connection_event(MYSQL_THD thd, const struct mysql_event_connecti
 {
   time_t ctime;
   size_t csize;
-  char message[1024];
+  char message[8192];
   char tls_obj[32];
   size_t obj_len;
-  char esc_database[NAME_LEN * 2 + 1];
+  char esc_database[1024];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2869,9 +2911,9 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
   if (query_log_limit > 0 && query_len > query_log_limit)
     query_len= query_log_limit;
 
-  if (csize + query_len * 2 + 64 > message_size)
+  if (csize + query_len * 6 + 64 > message_size)
   {
-    size_t required_space= query_len * 2 + csize + 64;
+    size_t required_space= query_len * 6 + csize + 64;
     size_t big_buffer_alloced= (required_space + AUDIT_ALLOC_MASK) & ~AUDIT_ALLOC_MASK;
     if (!(big_buffer= static_cast<char*>(malloc(big_buffer_alloced))))
       return 0;
@@ -2948,10 +2990,10 @@ static int log_query(MYSQL_THD thd, struct connection_info *cn)
 static int log_table(MYSQL_THD thd, struct connection_info *cn, const char *type)
 {
   size_t csize;
-  char message[1024];
+  char message[8192];
   time_t ctime;
-  char esc_database[NAME_LEN * 2 + 1];
-  char esc_table[NAME_LEN * 2 + 1];
+  char esc_database[1024];
+  char esc_table[1024];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
@@ -2991,12 +3033,12 @@ static int log_rename(MYSQL_THD thd, struct connection_info *cn,
                       const struct mysql_event_table *event)
 {
   size_t csize;
-  char message[1024];
+  char message[8192];
   time_t ctime;
-  char esc_database[NAME_LEN * 2 + 1];
-  char esc_table[NAME_LEN * 2 + 1];
-  char esc_new_database[NAME_LEN * 2 + 1];
-  char esc_new_table[NAME_LEN * 2 + 1];
+  char esc_database[1024];
+  char esc_table[1024];
+  char esc_new_database[1024];
+  char esc_new_table[1024];
 
   (void) time(&ctime);
   csize= log_header(thd, message, sizeof(message)-1, &ctime,
