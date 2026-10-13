@@ -204,6 +204,8 @@ SELECT 101 AS csv_test_query;
 SET GLOBAL server_audit_log_format=JSON;
 SELECT 202 AS json_test_query;
 
+SET GLOBAL server_audit_logging=OFF;
+
 --echo # Verify format separation: .log.1 contains the CSV events
 --replace_regex /[0-9]* [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\,[^,]*\,/TIME,HOSTNAME,/ /localhost:(?:[0-9]+|unavailable)/localhost:PORT/ /\,[0-9]+\,/,ID,/ /\,[0-9]+/,ID/
 --cat_file $MYSQLD_DATADIR/server_audit_rotate_test.log.1
@@ -211,8 +213,6 @@ SELECT 202 AS json_test_query;
 --echo # Verify active .log contains JSON events
 --replace_regex /"timestamp":"[^"]*"/"timestamp":"TIME"/ /"serverhost":"[^"]*"/"serverhost":"HOST"/ /"username":"[^"]*"/"username":"USER"/ /"host":"[^"]*"/"host":"HOST"/ /"port":[^,}]+/"port":"PORT_NUMBER"/ /"connection_id":[0-9]+/"connection_id":ID/ /"query_id":[0-9]+/"query_id":ID/ /"file_path":"[^"]*"/"file_path":"FILE"/ /"tls_version":"[^"]*"/"tls_version":"TLS_VERSION"/
 --cat_file $MYSQLD_DATADIR/server_audit_rotate_test.log
-
-SET GLOBAL server_audit_logging=OFF;
 
 remove_file $MYSQLD_DATADIR/server_audit_rotate_test.log;
 remove_file $MYSQLD_DATADIR/server_audit_rotate_test.log.1;

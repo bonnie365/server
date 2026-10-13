@@ -275,6 +275,7 @@ Code	1
 Message	Changing server_audit_log_format while file logging is active has triggered an automatic log rotation.
 SELECT 202 AS json_test_query;
 json_test_query	202
+SET GLOBAL server_audit_logging=OFF;
 # Verify format separation: .log.1 contains the CSV events
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_path=server_audit_rotate_test.log,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,rotate_size=1000000,ID
@@ -290,7 +291,6 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,test,'SELECT 101 AS csv_test_query
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","port":"PORT_NUMBER","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SET GLOBAL server_audit_log_format=JSON","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","port":"PORT_NUMBER","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SHOW WARNINGS","error":0}
 {"timestamp":"TIME","serverhost":"HOST","username":"USER","host":"HOST","port":"PORT_NUMBER","connection_id":ID,"query_id":ID,"operation":"QUERY","database":"test","query":"SELECT 202 AS json_test_query","error":0}
-SET GLOBAL server_audit_logging=OFF;
 #
 # MENT-2913: Long or multi-byte user names are truncated, producing
 # invalid UTF-8 or a shortened name
