@@ -2,6 +2,8 @@
 # Check that change user works with Galera
 #
 
+--let $raft_skip_reason = Raft provider has no wsrep_causal_reads status counter
+--source include/not_raft_plugin.inc
 --source include/galera_cluster.inc
 --source include/have_innodb.inc
 
