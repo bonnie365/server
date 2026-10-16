@@ -12401,3 +12401,8 @@ ER_BLACKBOX_ERROR
 	eng "%s Black Box failed: %s"
 ER_INCONSISTENT_SLAVE_TABLE
         eng "Before image of replicated record does not match the slave local record"
+
+WARN_VERS_SLOW_ROW_END
+        chi "检查 %`s.%`s 的 ROW END 格式需要全表扫描（ROW END 上没有索引）"
+        eng "Checking the ROW END format of %`s.%`s requires a full table scan (no index on ROW END)"
+        spa "Comprobar el formato de ROW END de %`s.%`s requiere un recorrido completo de la tabla (no hay índice en ROW END)"
