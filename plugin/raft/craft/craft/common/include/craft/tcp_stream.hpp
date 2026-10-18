@@ -47,7 +47,11 @@ public:
 
   /** Write data to the stream. */
   Result write(const ConstBuffer& buffer) noexcept override;
-  /** Write data to the stream. */
+  /** Maximum number of buffers sent in one write(ConstBufferSequence). */
+  static constexpr size_t max_write_buffers = 128;
+  /** Write data to the stream.
+   * At most max_write_buffers buffers are sent. The caller writes the rest.
+   */
   Result write(const ConstBufferSequence& buffer) noexcept override;
 
   Status shutdown() noexcept override;
@@ -77,14 +81,11 @@ private:
   std::optional<Address> obtain_remote_address() const noexcept;
   void report_read_error(int error);
   void report_write_error(int error);
-  void trim_write_buf();
   ClusterIoStream::NativeHandle socket_;
   std::optional<Address> local_address_;
   std::optional<Address> remote_address_;
   std::string log_id_;
   mutable int last_system_error_;
-  static constexpr size_t write_buf_capacity = 1llu << 18;
-  craft::Buffer write_buf_;
   int domain_;
 };
 

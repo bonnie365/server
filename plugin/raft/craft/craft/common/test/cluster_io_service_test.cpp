@@ -30,6 +30,9 @@
 
 #include <boost/asio/io_context.hpp>
 #include <boost/test/unit_test.hpp>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -833,6 +836,17 @@ struct MinimalAsyncStreamSocket : craft::AsyncStreamSocket {
     return nullptr;
   }
 };
+
+struct SharedAsyncStreamSocket
+  : craft::AsyncStreamSocket
+  , std::enable_shared_from_this<SharedAsyncStreamSocket> {
+  using craft::AsyncStreamSocket::AsyncStreamSocket;
+  ~SharedAsyncStreamSocket() override { release(); }
+  std::shared_ptr<craft::AsyncStreamSocket> get_shared() override
+  {
+    return shared_from_this();
+  }
+};
 } // namespace
 
 // release() and cancel() must not throw on a socket which was never assigned
@@ -851,6 +865,79 @@ BOOST_AUTO_TEST_CASE(async_stream_socket_release_cancel_unassigned)
   std::unique_ptr<craft::ClusterIoStream> stream;
   BOOST_REQUIRE_NO_THROW(stream = socket.release());
   BOOST_REQUIRE(!stream);
+}
+
+// async_write() of more buffers than one TcpStream::write() takes, with
+// one buffer larger than the socket send buffer, calls the handler once
+// with the whole sequence transferred.
+BOOST_AUTO_TEST_CASE(async_stream_socket_write_buffer_sequence)
+{
+  int fds[2];
+  BOOST_REQUIRE_EQUAL(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
+  BOOST_REQUIRE_EQUAL(::fcntl(fds[0], F_SETFL, O_NONBLOCK), 0);
+  BOOST_REQUIRE_EQUAL(::fcntl(fds[1], F_SETFL, O_NONBLOCK), 0);
+
+  boost::asio::io_context ios;
+  auto socket = std::make_shared<SharedAsyncStreamSocket>(ios);
+  socket->assign(std::make_unique<craft::TcpStream>(
+    craft::ClusterIoStream::NativeHandle(fds[0]), AF_UNIX));
+  bool accepted = false;
+  socket->wait_accepted([&](const craft::ErrorCode& ec) {
+    BOOST_REQUIRE(!ec);
+    accepted = true;
+  });
+  while (!accepted) {
+    ios.run_one();
+  }
+
+  const size_t small_count = 2 * craft::TcpStream::max_write_buffers;
+  const size_t small_size = 3;
+  const size_t large_size = 4 * 1024 * 1024;
+  std::vector<craft::Byte> data(2 * small_count * small_size + large_size);
+  for (size_t i = 0; i < data.size(); ++i) {
+    data[i] = static_cast<craft::Byte>(i * 7 + i / 256);
+  }
+  craft::ConstBufferSequence cbs;
+  const craft::Byte* p = data.data();
+  for (size_t i = 0; i < small_count; ++i, p += small_size) {
+    cbs.append({ p, small_size });
+  }
+  cbs.append({ p, large_size });
+  p += large_size;
+  for (size_t i = 0; i < small_count; ++i, p += small_size) {
+    cbs.append({ p, small_size });
+  }
+
+  size_t calls = 0;
+  craft::ErrorCode write_ec;
+  size_t written = 0;
+  socket->async_write(cbs, [&](const craft::ErrorCode& ec, size_t n) {
+    ++calls;
+    write_ec = ec;
+    written = n;
+  });
+
+  std::vector<craft::Byte> received;
+  std::vector<craft::Byte> buf(1 << 16);
+  for (size_t round = 0; calls == 0 || received.size() < data.size();
+       ++round) {
+    BOOST_REQUIRE(round < 1000000);
+    ios.restart();
+    ios.poll();
+    const ssize_t n = ::read(fds[1], buf.data(), buf.size());
+    if (n > 0) {
+      received.insert(received.end(), buf.begin(), buf.begin() + n);
+    } else {
+      BOOST_REQUIRE(n < 0 && errno == EAGAIN);
+    }
+  }
+  ios.restart();
+  ios.poll();
+  BOOST_REQUIRE_EQUAL(calls, 1);
+  BOOST_REQUIRE(!write_ec);
+  BOOST_REQUIRE_EQUAL(written, data.size());
+  BOOST_REQUIRE(received == data);
+  ::close(fds[1]);
 }
 
 // When the stream factory cannot connect, async_connect() reports the error

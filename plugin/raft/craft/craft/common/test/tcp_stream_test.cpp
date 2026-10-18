@@ -32,6 +32,10 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <numeric>
 #include "craft/filesystem.hpp"
 
@@ -418,6 +422,86 @@ BOOST_FIXTURE_TEST_CASE(unix_socket_stream_send_receive, UnixSocketStreamFixture
   for (size_t i = 0; i < 8; ++i) {
     BOOST_REQUIRE_EQUAL(recv_buf[i], static_cast<uint8_t>(i + 1));
   }
+}
+
+/* Small buffers on both sides of one buffer larger than the socket send
+ * buffer, with more small buffers than one write() takes. Partial writes
+ * end inside buffers and resume from the consumed offset. */
+BOOST_FIXTURE_TEST_CASE(
+  unix_socket_stream_write_buffer_sequence, UnixSocketStreamFixture)
+{
+  connect_endpoints();
+
+  const size_t small_count = 2 * craft::TcpStream::max_write_buffers;
+  const size_t small_size = 3;
+  const size_t large_size = 4 * 1024 * 1024;
+  craft::Buffer data;
+  data.resize(2 * small_count * small_size + large_size);
+  for (size_t i = 0; i < data.size(); ++i) {
+    data[i] = static_cast<craft::Byte>(i * 7 + i / 256);
+  }
+
+  craft::ConstBufferSequence cbs;
+  const craft::Byte* p = data.data();
+  for (size_t i = 0; i < small_count; ++i, p += small_size) {
+    cbs.append({ p, small_size });
+  }
+  cbs.append({ p, large_size });
+  p += large_size;
+  for (size_t i = 0; i < small_count; ++i, p += small_size) {
+    cbs.append({ p, small_size });
+  }
+
+  craft::Buffer recv_buf;
+  recv_buf.resize(data.size());
+  size_t received = 0;
+  size_t writes = 0;
+  for (size_t round = 0; received < data.size(); ++round) {
+    BOOST_REQUIRE(round < 1000000);
+    if (cbs.size() > 0) {
+      auto result = local_endpoint.stream->write(cbs);
+      if (result.status == craft::TcpStream::Status::success) {
+        if (writes++ == 0) {
+          /* The first write stops at the buffer limit. */
+          BOOST_REQUIRE_EQUAL(result.bytes_transferred,
+            craft::TcpStream::max_write_buffers * small_size);
+        }
+        cbs.consume(result.bytes_transferred);
+      } else {
+        BOOST_REQUIRE(result.status == craft::TcpStream::Status::want_write);
+      }
+    }
+    craft::MutableBuffer mb { recv_buf, received };
+    auto result = remote_endpoint.stream->read(mb);
+    if (result.status == craft::TcpStream::Status::success) {
+      received += result.bytes_transferred;
+    } else {
+      BOOST_REQUIRE(result.status == craft::TcpStream::Status::want_read);
+    }
+  }
+  BOOST_REQUIRE_EQUAL(cbs.size(), 0);
+  BOOST_REQUIRE(
+    std::equal(data.data(), data.data() + data.size(), recv_buf.data()));
+}
+
+/* A write to a socket whose peer is closed fails with EPIPE. */
+BOOST_AUTO_TEST_CASE(tcp_stream_write_buffer_sequence_peer_closed)
+{
+  int fds[2];
+  BOOST_REQUIRE_EQUAL(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
+  BOOST_REQUIRE_EQUAL(::fcntl(fds[0], F_SETFL, O_NONBLOCK), 0);
+  craft::TcpStream stream{
+    craft::ClusterIoStream::NativeHandle(fds[0]), AF_UNIX};
+  ::close(fds[1]);
+
+  const craft::Byte data[] = { 1, 2, 3 };
+  craft::ConstBufferSequence cbs;
+  cbs.append({ data, sizeof(data) });
+  cbs.append({ data, sizeof(data) });
+  auto result = stream.write(cbs);
+  BOOST_REQUIRE(result.status == craft::TcpStream::Status::error);
+  BOOST_REQUIRE_EQUAL(result.bytes_transferred, 0);
+  BOOST_REQUIRE(stream.last_error() == craft::make_system_error_code(EPIPE));
 }
 
 BOOST_FIXTURE_TEST_CASE(unix_socket_stream_shutdown, UnixSocketStreamFixture)

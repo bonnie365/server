@@ -82,9 +82,15 @@ public:
    * @param buf Streambuf object to be used as an input stream
    */
   virtual Result read(Streambuf& buffer) noexcept = 0;
-  /** Write to the stream. */
+  /** Write to the stream.
+   * On success, bytes_transferred may be less than buffer.size().
+   */
   virtual Result write(const ConstBuffer& buffer) noexcept = 0;
-  /** Write to the stream. */
+  /** Write to the stream.
+   * On success, bytes_transferred may be less than buffer.size().
+   * The caller must consume bytes_transferred from the sequence and
+   * call write() again with the rest.
+   */
   virtual Result write(const ConstBufferSequence& buffer) noexcept = 0;
 
   /** Shut down the stream for writing. */

@@ -25,10 +25,13 @@
 #include "craft/logger.hpp"
 #include "craft/mutable_buffer.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstring>
 #include <netinet/in.h>
 #include <stdexcept>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -83,10 +86,8 @@ craft::TcpStream::TcpStream(ClusterIoStream::NativeHandle socket, int domain)
   , remote_address_{}
   , log_id_{}
   , last_system_error_ { 0 }
-  , write_buf_{}
   , domain_{domain}
 {
-  write_buf_.reserve(write_buf_capacity);
   LOG_DEBUG_F("tcp_stream_factory") << "Opened " << domain_str() << " connection fd=" << socket_;
 }
 
@@ -146,16 +147,17 @@ craft::ClusterIoStream::Result craft::TcpStream::read(
   size_t bytes_transferred = 0;
 
   ssize_t result = ::read(socket_.get(), buffer.data(), buffer.size());
+  const int err = errno;
   LOG_DEBUG_F("tcp_stream") << log_id() << " read MutableBuffer: " << result;
   if (result > 0) {
     status = Status::success;
     bytes_transferred = static_cast<size_t>(result);
   } else if (result == 0) {
     status = Status::eof;
-  } else if (would_block(errno)) {
+  } else if (would_block(err)) {
     status = Status::want_read;
   } else {
-    report_read_error(errno);
+    report_read_error(err);
   }
   return { status, bytes_transferred };
 }
@@ -171,6 +173,7 @@ craft::ClusterIoStream::Result craft::TcpStream::read(
   MutableBuffersType buffers = buffer.prepare(1 << 20);
   ssize_t result
     = ::read(socket_.get(), buffer_cast<void*>(buffers), buffer_size(buffers));
+  const int err = errno;
   LOG_DEBUG_F("tcp_stream") << log_id() << " read Streabuf from: " << result;
 
   if (result > 0) {
@@ -183,10 +186,10 @@ craft::ClusterIoStream::Result craft::TcpStream::read(
 #endif
   } else if (result == 0) {
     status = Status::eof;
-  } else if (would_block(errno)) {
+  } else if (would_block(err)) {
     status = Status::want_read;
   } else {
-    report_read_error(errno);
+    report_read_error(err);
   }
   return { status, bytes_transferred };
 }
@@ -222,6 +225,7 @@ craft::ClusterIoStream::Result craft::TcpStream::write(
   size_t bytes_transferred = 0;
 
   ssize_t result = ::send(socket_.get(), buffer.data(), buffer.size(), MSG_NOSIGNAL);
+  const int err = errno;
   LOG_DEBUG_F("tcp_stream")
     << log_id() << " wrote ConstBuffer[" << buffer.size() << "] "
     << ": " << result;
@@ -233,52 +237,52 @@ craft::ClusterIoStream::Result craft::TcpStream::write(
 #ifdef CRAFT_TCP_STREAM_HEX_DUMP_DEBUG
     log_hex_dump("write hex dump:", buffer.data(), static_cast<size_t>(result));
 #endif
-  } else if (would_block(errno)) {
+  } else if (would_block(err)) {
     status = Status::want_write;
   } else {
-    report_write_error(errno);
+    report_write_error(err);
   }
   return { status, bytes_transferred };
-}
-
-void craft::TcpStream::trim_write_buf()
-{
-  if (write_buf_.size() > write_buf_capacity) {
-    write_buf_.resize(write_buf_capacity);
-    write_buf_.shrink_to_fit();
-  }
 }
 
 craft::ClusterIoStream::Result craft::TcpStream::write(
   const craft::ConstBufferSequence& cbs) noexcept
 {
-  write_buf_.clear();
   Status status { Status::error };
   size_t bytes_transferred = 0;
-  /* TODO: Scatter-gather could be faster. */
-  cbs.for_each([this](const auto& buf) {
-    write_buf_.append(buf.data(), buf.size());
-    return true;
+  std::array<iovec, max_write_buffers> iov;
+  size_t iovcnt = 0;
+  size_t size = 0;
+  cbs.for_each([&](const auto& buf) {
+    iov[iovcnt++] = { const_cast<char*>(buf.data()), buf.size() };
+    size += buf.size();
+    return iovcnt < iov.size();
   });
-  ssize_t result
-    = ::send(socket_.get(), write_buf_.data(), write_buf_.size(), MSG_NOSIGNAL);
-  LOG_DEBUG_F("tcp_stream") << "wrote ConstBufferSequence[" << write_buf_.size()
-                            << "] to " << log_id() << ": " << result;
+  msghdr msg {};
+  msg.msg_iov = iov.data();
+  msg.msg_iovlen = iovcnt;
+  ssize_t result = ::sendmsg(socket_.get(), &msg, MSG_NOSIGNAL);
+  const int err = errno;
+  LOG_DEBUG_F("tcp_stream") << "wrote ConstBufferSequence[" << size << "] to "
+                            << log_id() << ": " << result;
 
   if (result > 0) {
     status = Status::success;
     bytes_transferred = static_cast<size_t>(result);
 
 #ifdef CRAFT_TCP_STREAM_HEX_DUMP_DEBUG
-    log_hex_dump(
-      "write hex dump:", write_buf_.data(), static_cast<size_t>(result));
+    size_t left = bytes_transferred;
+    for (size_t i = 0; i < iovcnt && left > 0; ++i) {
+      size_t n = std::min(left, iov[i].iov_len);
+      log_hex_dump("write hex dump:", iov[i].iov_base, n);
+      left -= n;
+    }
 #endif
-  } else if (would_block(errno)) {
+  } else if (would_block(err)) {
     status = Status::want_write;
   } else {
-    report_write_error(errno);
+    report_write_error(err);
   }
-  trim_write_buf();
   return { status, bytes_transferred };
 }
 
