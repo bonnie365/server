@@ -1,0 +1,13 @@
+connection node_2;
+connection node_1;
+connection node_1;
+SELECT VARIABLE_VALUE REGEXP '^[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9_-]+)?$' AS raft_server_version_is_valid FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'RAFT_SERVER_VERSION';
+raft_server_version_is_valid
+1
+SELECT VARIABLE_VALUE REGEXP '^[0-9a-f]{40}$' AS raft_server_revision_is_valid FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'RAFT_SERVER_REVISION';
+raft_server_revision_is_valid
+1
+SET GLOBAL raft_server_version = '9.9.9';
+ERROR HY000: Unknown system variable 'raft_server_version'
+SET GLOBAL raft_server_revision = 'abcdefgh';
+ERROR HY000: Unknown system variable 'raft_server_revision'

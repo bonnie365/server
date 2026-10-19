@@ -27,6 +27,7 @@
 #include <condition_variable>
 #include <signal.h>
 #include <sys/types.h>
+#include <cctype>
 #include <cstring>
 #include <openssl/crypto.h> // OPENSSL_cleanse
 
@@ -1295,6 +1296,7 @@ void Raft_replication_server_manager::stop_process()
   }
 
   process_info_.reset();
+  raft_set_server_version_revision("unknown", "unknown");
 }
 
 bool Raft_replication_server_manager::is_process_running()
@@ -1554,7 +1556,44 @@ void Raft_replication_server_manager::log_raft_server_line(
     and errors are not all rendered as [Note] in the MariaDB error log.
     Lines without a recognized prefix (e.g. assertion backtraces) are
     forwarded at info level as before.
+
+    The startup banner, "mariadb-raft-server Version: <version> Build:
+    <revision>", is also the only place the server process's own
+    version and build revision are available to the plugin, so they
+    are picked out here rather than adding a new query mechanism.
+    Anchored on the banner's own prog name prefix so an unrelated line
+    can't be mistaken for it.
   */
+  static const std::string banner_marker= "mariadb-raft-server Version: ";
+  static const std::string build_marker= "Build: ";
+  const size_t banner_pos= line.find(banner_marker);
+  if (banner_pos != std::string::npos)
+  {
+    const size_t build_pos= line.find(build_marker);
+    if (build_pos != std::string::npos)
+    {
+      auto trim_trailing_whitespace= [](std::string s) {
+        while (!s.empty() &&
+               std::isspace(static_cast<unsigned char>(s.back())))
+          s.pop_back();
+        return s;
+      };
+
+      const size_t version_start= banner_pos + banner_marker.size();
+      /* The version token ends at the space before " Build: ". */
+      std::string version= trim_trailing_whitespace(
+          line.substr(version_start, build_pos - version_start));
+      std::string revision= trim_trailing_whitespace(
+          line.substr(build_pos + build_marker.size()));
+
+      if (version.empty() || revision.empty())
+        raft::log_warn() << "Could not parse mariadb-raft-server version/"
+                             "revision from startup banner: " << line;
+      else
+        raft_set_server_version_revision(version, revision);
+    }
+  }
+
   static const std::string sep= ": ";
   const size_t pos= line.find(sep);
   if (pos != std::string::npos)

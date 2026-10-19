@@ -134,6 +134,27 @@ void raft_get_node_id(char *buf, size_t len);
  */
 void raft_get_segment_id(char *buf, size_t len);
 
+/** Read the version last reported by the local mariadb-raft-server
+ * process into buf which has maximum size of len. "unknown" until the
+ * process has printed its startup banner, or after it stops.
+ */
+void raft_get_server_version(char *buf, size_t len);
+
+/** Read the build/source revision last reported by the local
+ * mariadb-raft-server process into buf which has maximum size of len.
+ * "unknown" until the process has printed its startup banner, or
+ * after it stops.
+ */
+void raft_get_server_revision(char *buf, size_t len);
+
+/** Record the version and build/source revision last reported by the
+ * local mariadb-raft-server process, parsed from its startup banner
+ * line. Both fields are set together under one lock. Pass "unknown"
+ * for both to reset, e.g. when the process stops.
+ */
+void raft_set_server_version_revision(const std::string &version,
+                                       const std::string &revision);
+
 /** Return the plugin internal status as a JSON string. */
 std::string raft_get_plugin_status_json();
 

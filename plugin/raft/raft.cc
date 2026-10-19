@@ -49,7 +49,6 @@ char *raft_bind_address= 0;
 unsigned int raft_sst_listen_port= 0;
 unsigned int raft_server_listen_port= 0;
 char *raft_data_dir= 0;
-const char *raft_source_revision= RAFT_SOURCE_REVISION;
 unsigned long int raft_log_level= RRP_LOG_WARN;
 char* raft_log_filter= 0;
 uint raft_flow_control_drift_limit= 100;
@@ -533,6 +532,24 @@ static int show_segment_id(MYSQL_THD, struct st_mysql_show_var *var, void *buf,
   return 0;
 }
 
+static int show_server_version(MYSQL_THD, struct st_mysql_show_var *var,
+                        void *buf, struct system_status_var *, enum enum_var_type)
+{
+  raft_get_server_version((char*)buf, SHOW_VAR_FUNC_BUFF_SIZE);
+  var->type= SHOW_CHAR;
+  var->value= buf;
+  return 0;
+}
+
+static int show_server_revision(MYSQL_THD, struct st_mysql_show_var *var,
+                        void *buf, struct system_status_var *, enum enum_var_type)
+{
+  raft_get_server_revision((char*)buf, SHOW_VAR_FUNC_BUFF_SIZE);
+  var->type= SHOW_CHAR;
+  var->value= buf;
+  return 0;
+}
+
 static void refresh_flow_control_status()
 {
   if (!raft_server_is_process_running())
@@ -762,7 +779,8 @@ static int show_applied_event_memory_pauses(MYSQL_THD,
 
 static struct st_mysql_show_var raft_status_variables[]= {
     {"CURRENT_LOG_INDEX", &raft_status.current_log_index, SHOW_SLONGLONG},
-    {"SOURCE_REVISION", (char*) &raft_source_revision, SHOW_CHAR_PTR},
+    SHOW_FUNC_ENTRY("SERVER_VERSION", &show_server_version),
+    SHOW_FUNC_ENTRY("SERVER_REVISION", &show_server_revision),
     SHOW_FUNC_ENTRY("APPLIED_EVENT_BYTES", &show_applied_event_bytes),
     SHOW_FUNC_ENTRY("APPLIED_EVENT_BYTES_MAX", &show_applied_event_bytes_max),
     SHOW_FUNC_ENTRY("APPLIED_EVENT_COUNT", &show_applied_event_count),

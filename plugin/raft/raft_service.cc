@@ -19,6 +19,7 @@
 #include <mysql/plugin_raft_replication.h>
 
 #include <atomic>
+#include <cstdio>
 #include "raft_service.h"
 #include "raft_helpers.h"
 #include "raft_logger.h"
@@ -202,6 +203,53 @@ long long raft_get_current_leader_term()
 {
   return Raft_leader_tracker_status_observer::current_leader_term.load(
       std::memory_order_relaxed);
+}
+
+/* Version and build/source revision last reported by the local
+   mariadb-raft-server process, parsed from its own startup log line
+   (see Raft_replication_server_manager::log_raft_server_line()).
+   Written from the stderr reader thread, read from SQL threads via
+   SHOW STATUS. */
+struct Raft_server_process_status
+{
+  static char server_version[32];
+  static char server_revision[41];
+  static std::mutex mutex;
+};
+
+std::mutex Raft_server_process_status::mutex{};
+char Raft_server_process_status::server_version[32]= "unknown";
+char Raft_server_process_status::server_revision[41]= "unknown";
+
+void raft_get_server_version(char *buf, size_t len)
+{
+  std::lock_guard<std::mutex> lock{Raft_server_process_status::mutex};
+  snprintf(buf, len, "%s", Raft_server_process_status::server_version);
+}
+
+void raft_get_server_revision(char *buf, size_t len)
+{
+  std::lock_guard<std::mutex> lock{Raft_server_process_status::mutex};
+  snprintf(buf, len, "%s", Raft_server_process_status::server_revision);
+}
+
+void raft_set_server_version_revision(const std::string &version,
+                                       const std::string &revision)
+{
+  if (version.size() >= sizeof(Raft_server_process_status::server_version))
+    raft::log_warn() << "raft-server version '" << version
+                      << "' truncated to fit status variable";
+  if (revision.size() >= sizeof(Raft_server_process_status::server_revision))
+    raft::log_warn() << "raft-server revision '" << revision
+                      << "' truncated to fit status variable";
+
+  std::lock_guard<std::mutex> lock{Raft_server_process_status::mutex};
+  snprintf(Raft_server_process_status::server_version,
+           sizeof(Raft_server_process_status::server_version), "%s",
+           version.c_str());
+  snprintf(Raft_server_process_status::server_revision,
+           sizeof(Raft_server_process_status::server_revision), "%s",
+           revision.c_str());
 }
 
 Raft_local_write_set_latency_status raft_get_local_write_set_latency_status()

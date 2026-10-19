@@ -1,0 +1,21 @@
+# Raft_server_version and Raft_server_revision report the version and
+# build/source revision of the actually-running mariadb-raft-server
+# process, parsed from its own startup banner. This reflects the live
+# server binary even when plugin and server are built/packaged
+# separately.
+#
+# STEPS:
+#   - check Raft_server_version looks like a version number
+#   - check Raft_server_revision looks like a git SHA
+#   - check neither can be set
+
+--source include/have_raft_plugin.inc
+--source include/galera_cluster.inc
+
+--connection node_1
+SELECT VARIABLE_VALUE REGEXP '^[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9_-]+)?$' AS raft_server_version_is_valid FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'RAFT_SERVER_VERSION';
+SELECT VARIABLE_VALUE REGEXP '^[0-9a-f]{40}$' AS raft_server_revision_is_valid FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'RAFT_SERVER_REVISION';
+--error ER_UNKNOWN_SYSTEM_VARIABLE
+SET GLOBAL raft_server_version = '9.9.9';
+--error ER_UNKNOWN_SYSTEM_VARIABLE
+SET GLOBAL raft_server_revision = 'abcdefgh';
