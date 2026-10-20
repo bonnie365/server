@@ -6424,6 +6424,10 @@ void Rows_log_event::pack_info(Protocol *protocol)
     speculation == rpl_group_info::SPECULATE_WAIT -
   in the parallel optimistic mode is not optimistic in this sense.
 
+  Also the event's rows must be complete: a short image leaves the columns
+  the master did not send at the slave table's defaults, so neither NEW nor
+  a comparison with the slave's record can be trusted.
+
   Returns   true  when both condtions are true,
             flase otherwise.
 */
@@ -6432,6 +6436,7 @@ bool Rows_log_event::is_cdr_conflict(int err, rpl_group_info *rgi,
 {
   return m_table->s->primary_key < MAX_KEY &&
          rgi->rli->mi /* not online alter and the likes */ &&
+         get_flags(COMPLETE_ROWS_F) &&
 	 rgi->speculation != rpl_group_info::SPECULATE_OPTIMISTIC;
 }
 
@@ -8504,12 +8509,17 @@ int Rows_log_event::find_row(rpl_group_info *rgi, bool do_compare_records)
   /* Drop the explicit value marks left by the previously unpacked row */
   table->reset_default_fields();
   error= unpack_current_row(rgi);
+  /* The refinement below narrows do_compare_records, ORG is wanted anyway. */
+  const bool fill_org= !error && do_compare_records &&
+                       m_table->triggers->has_cdr_triggers();
   /*
-    Fill the ORG buffer regardless of which CDR-resolver(s)
-    exist. They all may need ORG.
+    What the caller passed in is an optimistic approximation.
+    COMPLETE_ROWS_F does not guarantee all slave table fields will gain
+    values at unpacking. E.g differently named columns won't, in which case
+    too CDR-aimed comparison must be skipped.
   */
-  if (!error && do_compare_records && m_table->triggers->has_cdr_triggers())
-    memcpy(table->record[3], table->record[0], table->s->reclength);
+  if (do_compare_records && !bitmap_is_set_all(&table->has_value_set))
+    do_compare_records= false;
   m_vers_from_plain= false;
   if (table->versioned())
   {
@@ -8530,6 +8540,13 @@ int Rows_log_event::find_row(rpl_group_info *rgi, bool do_compare_records)
       m_table->vers_fix_old_timestamp(rgi);
     }
   }
+  /*
+    Fill the ORG buffer regardless of which CDR-resolver(s)
+    exist. They all may need ORG, which record[0] becomes only here: the
+    block above may have replaced row_end.
+  */
+  if (fill_org)
+    memcpy(table->record[3], table->record[0], table->s->reclength);
 
   DBUG_PRINT("info",("looking for the following record"));
   DBUG_DUMP("record[0]", table->record[0], table->s->reclength);
@@ -8764,6 +8781,7 @@ comp_rec:
     mismatch conflict has a resolver defined. Without one the mismatch could
     not be resolved anyway, and reporting it would merely replace the plain
     RBR outcome with an error that a CDR-less slave never produces.
+    do_compare_records is the refined flag here, not the caller's.
   */
   if (error == 0 && rgi->rli->mi /* !online alter */ && do_compare_records &&
       cdr_mismatch_trg_type() != TRG_EVENT_MAX &&
@@ -8844,10 +8862,24 @@ int Delete_rows_log_event::do_exec_row(rpl_group_info *rgi)
   int error;
   const bool invoke_triggers= m_table->triggers && do_invoke_trigger();
   trg_event_type trg_type;
+  /*
+    A CDR conflict requires a PRIMARY KEY (MENT-2033), so without one there is
+    no point in find_row() looking for a mismatch to resolve. Nor is there
+    when the event's rows are incomplete: ORG would hold defaults for the
+    columns the master did not send, and every one of them would read as a
+    mismatch.
+  */
+  const bool do_compare_records=
+    invoke_triggers && m_table->s->primary_key < MAX_KEY &&
+    get_flags(COMPLETE_ROWS_F);
 
   thd_proc_info(thd, "Delete_rows_log_event::find_row()");
-  if (likely(!(error= find_row(rgi, invoke_triggers))) ||
-      (invoke_triggers && is_cdr_conflict(error, rgi, &trg_type) &&
+  /*
+    No do_compare_records, no trustworthy ORG, hence no CDR: the standard
+    path is the only correct one, missing-row conflicts included.
+  */
+  if (likely(!(error= find_row(rgi, do_compare_records))) ||
+      (do_compare_records && is_cdr_conflict(error, rgi, &trg_type) &&
        m_table->triggers->has_triggers(trg_type, TRG_ACTION_AT_CONFLICT)))
   {
     bool trg_skip_row= false;
@@ -9078,10 +9110,24 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
   bool trg_skip_row= false;
   trg_event_type trg_type;
 
+  /*
+    See the same computation in Delete_rows_log_event::do_exec_row(), plus
+    the after image. COMPLETE_ROWS_F covers the before image only, and a
+    short after image is unpacked over the slave's located record, so NEW
+    would carry the slave's own value wherever the master assigned none.
+  */
+  const bool do_compare_records=
+    invoke_triggers && m_table->s->primary_key < MAX_KEY &&
+    get_flags(COMPLETE_ROWS_F) && bitmap_is_set_all(&m_cols_ai);
+
   thd_proc_info(thd, "Update_rows_log_event::find_row()");
-  int error= find_row(rgi, invoke_triggers);
+  int error= find_row(rgi, do_compare_records);
+  /*
+    No do_compare_records, no trustworthy ORG, hence no CDR: a find_row()
+    error takes the standard error path, missing-row conflicts included.
+  */
   if (unlikely(error) &&
-      !(invoke_triggers && is_cdr_conflict(error, rgi, &trg_type) &&
+      !(do_compare_records && is_cdr_conflict(error, rgi, &trg_type) &&
 	m_table->triggers->has_triggers(trg_type, TRG_ACTION_AT_CONFLICT)))
   {
     if (error == SLAVE_ERR_RECORD_CHANGED)
@@ -9129,6 +9175,7 @@ Update_rows_log_event::do_exec_row(rpl_group_info *rgi)
   {
     TABLE *table= m_table;
     auto *trg= table->triggers;
+    DBUG_ASSERT(do_compare_records);
     //bool skip_row= false;
     bool trg_error_row= false;
     thd->get_stmt_da()->reset_diagnostics_area(); // TODO: imporove

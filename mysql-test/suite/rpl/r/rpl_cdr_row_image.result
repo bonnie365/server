@@ -1,0 +1,164 @@
+include/master-slave.inc
+[connection master]
+connection slave;
+include/stop_slave.inc
+SET @@global.slave_run_triggers_for_rbr = YES;
+call mtr.add_suppression("Can.t find record in 't[12]'");
+call mtr.add_suppression("Slave: Duplicate entry .10. for key .PRIMARY.");
+include/start_slave.inc
+connection master;
+SET @@session.binlog_row_image = MINIMAL;
+SELECT @@session.binlog_row_image;
+@@session.binlog_row_image
+MINIMAL
+CREATE TABLE t1 (pk INT PRIMARY KEY, a INT DEFAULT 7, b INT DEFAULT 8)
+ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1,1,1), (2,2,2), (3,3,3);
+connection slave;
+connection slave;
+CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW
+SET NEW.a = NEW.a + 100|
+CREATE TRIGGER cdr_ud FOR CONFLICT UPDATE_DELETE ON t1 FOR EACH ROW
+SET NEW.a = NEW.a + 300|
+SET sql_log_bin = 0;
+INSERT INTO t1 VALUES (10, 99, 99);
+SET sql_log_bin = 1;
+connection master;
+INSERT INTO t1 (pk, a) VALUES (10, 10);
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1062]
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+0
+SELECT * FROM t1 WHERE pk = 10;
+pk	a	b
+10	99	99
+SET sql_log_bin = 0;
+DELETE FROM t1 WHERE pk = 10;
+SET sql_log_bin = 1;
+include/start_slave.inc
+connection master;
+connection slave;
+connection slave;
+SET sql_log_bin = 0;
+DELETE FROM t1 WHERE pk = 2;
+SET sql_log_bin = 1;
+connection master;
+UPDATE t1 SET a = 22 WHERE pk = 2;
+SELECT * FROM t1 WHERE pk = 2;
+pk	a	b
+2	22	2
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1032]
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+0
+SELECT * FROM t1 WHERE pk = 2;
+pk	a	b
+SET sql_log_bin = 0;
+INSERT INTO t1 VALUES (2, 22, 2);
+SET sql_log_bin = 1;
+include/start_slave.inc
+connection master;
+connection slave;
+connection slave;
+CREATE TRIGGER cdr_uu FOR CONFLICT UPDATE_UPDATE ON t1 FOR EACH ROW
+SET NEW.a = NEW.a + 200;
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 999 WHERE pk = 1;
+SET sql_log_bin = 1;
+connection master;
+UPDATE t1 SET a = 11 WHERE pk = 1;
+connection slave;
+connection slave;
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+0
+connection master;
+SELECT * FROM t1 WHERE pk = 1;
+pk	a	b
+1	11	1
+connection slave;
+SELECT * FROM t1 WHERE pk = 1;
+pk	a	b
+1	11	999
+connection master;
+UPDATE t1 SET a = a + 1, b = b + 1 WHERE pk IN (1, 2, 3);
+connection slave;
+connection slave;
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+0
+SELECT * FROM t1 WHERE pk IN (1, 2, 3) ORDER BY pk;
+pk	a	b
+1	12	2
+2	23	3
+3	4	4
+connection master;
+CREATE TABLE t2 (pk INT PRIMARY KEY, a INT DEFAULT 7, b TEXT) ENGINE=InnoDB;
+INSERT INTO t2 VALUES (1,1,'master'), (2,2,'master');
+connection slave;
+connection slave;
+CREATE TRIGGER cdr_ud2 FOR CONFLICT UPDATE_DELETE ON t2 FOR EACH ROW
+SET NEW.a = NEW.a + 300;
+SET sql_log_bin = 0;
+DELETE FROM t2 WHERE pk = 2;
+SET sql_log_bin = 1;
+connection master;
+SET @@session.binlog_row_image = NOBLOB;
+UPDATE t2 SET a = 22 WHERE pk = 2;
+SELECT * FROM t2 WHERE pk = 2;
+pk	a	b
+2	22	master
+connection slave;
+include/wait_for_slave_sql_error.inc [errno=1032]
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+0
+SELECT * FROM t2 WHERE pk = 2;
+pk	a	b
+SET sql_log_bin = 0;
+INSERT INTO t2 VALUES (2, 22, 'master');
+SET sql_log_bin = 1;
+include/start_slave.inc
+connection master;
+connection slave;
+connection slave;
+SET sql_log_bin = 0;
+INSERT INTO t1 VALUES (20, 99, 99);
+SET sql_log_bin = 1;
+connection master;
+INSERT INTO t1 VALUES (20, 20, 20);
+connection slave;
+connection slave;
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+1
+SELECT * FROM t1 WHERE pk = 20;
+pk	a	b
+20	120	20
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 777 WHERE pk = 3;
+SET sql_log_bin = 1;
+connection master;
+SET @@session.binlog_row_image = FULL_NODUP;
+UPDATE t1 SET a = 5 WHERE pk = 3;
+SELECT * FROM t1 WHERE pk = 3;
+pk	a	b
+3	5	4
+connection slave;
+connection slave;
+SELECT $value_1 - $value_0 AS cdr_triggers_fired;
+cdr_triggers_fired
+0
+SELECT * FROM t1 WHERE pk = 3;
+pk	a	b
+3	5	777
+connection master;
+DROP TABLE t1, t2;
+connection slave;
+connection slave;
+include/stop_slave.inc
+SET @@global.slave_run_triggers_for_rbr = $slave_run_triggers_for_rbr;
+include/start_slave.inc
+include/rpl_end.inc

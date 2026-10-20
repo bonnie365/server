@@ -1,0 +1,241 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+# CDR is effectively disabled if a row image not FULL.
+# Note NOBLOB drops the blobs only, so it is short on a table that has one
+# and is FULL on a table that has none;
+# FULL_NODUP is FULL in the before image only. Its after image carries the
+# assigned columns alone and is unpacked over the located slave record, so
+# NEW takes the slave's own value wherever the master assigned none.
+# Parts 1 to 5 and 7 are the short images, where no resolver may run; part 6
+# is the complete one, where it must.
+#
+# Each part reports how many triggers the conflict ran.
+
+--connection slave
+--source include/stop_slave.inc
+--let $slave_run_triggers_for_rbr= `select @@global.slave_run_triggers_for_rbr`
+SET @@global.slave_run_triggers_for_rbr = YES;
+call mtr.add_suppression("Can.t find record in 't[12]'");
+call mtr.add_suppression("Slave: Duplicate entry .10. for key .PRIMARY.");
+--source include/start_slave.inc
+
+--connection master
+SET @@session.binlog_row_image = MINIMAL;
+SELECT @@session.binlog_row_image;
+
+CREATE TABLE t1 (pk INT PRIMARY KEY, a INT DEFAULT 7, b INT DEFAULT 8)
+  ENGINE=InnoDB;
+INSERT INTO t1 VALUES (1,1,1), (2,2,2), (3,3,3);
+--sync_slave_with_master
+
+--connection slave
+DELIMITER |;
+CREATE TRIGGER cdr_ii FOR CONFLICT INSERT_INSERT ON t1 FOR EACH ROW
+  SET NEW.a = NEW.a + 100|
+CREATE TRIGGER cdr_ud FOR CONFLICT UPDATE_DELETE ON t1 FOR EACH ROW
+  SET NEW.a = NEW.a + 300|
+DELIMITER ;|
+
+--let $status_var= Executed_triggers
+
+
+# Part 1. INSERT_INSERT. The master's image is {pk, a}, b is left to the
+# default. The conflict is the engine's duplicate key, which the image does
+# not affect, but NEW is incomplete so the resolver must stay out of it and
+# the duplicate must be reported.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+INSERT INTO t1 VALUES (10, 99, 99);
+SET sql_log_bin = 1;
+
+--connection master
+INSERT INTO t1 (pk, a) VALUES (10, 10);
+
+--connection slave
+--let $slave_sql_errno= 1062
+--source include/wait_for_slave_sql_error.inc
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t1 WHERE pk = 10;
+
+# Restore the local state and let the event through
+SET sql_log_bin = 0;
+DELETE FROM t1 WHERE pk = 10;
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+--connection master
+--sync_slave_with_master
+--connection slave
+
+
+# Part 2. UPDATE_DELETE. The row is gone on the slave.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+DELETE FROM t1 WHERE pk = 2;
+SET sql_log_bin = 1;
+
+--connection master
+UPDATE t1 SET a = 22 WHERE pk = 2;
+SELECT * FROM t1 WHERE pk = 2;
+
+--connection slave
+--let $slave_sql_errno= 1032
+--source include/wait_for_slave_sql_error.inc
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t1 WHERE pk = 2;
+
+# Restore the local state and let the event through
+SET sql_log_bin = 0;
+INSERT INTO t1 VALUES (2, 22, 2);
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+--connection master
+--sync_slave_with_master
+
+
+# Part 3. UPDATE_UPDATE. The slave diverges in b, which the master's image
+# never carries, so the before image is the PRIMARY KEY alone and no mismatch
+# can be seen. The resolver does not run and the divergence stays.
+
+--connection slave
+# Only now: an UPDATE_UPDATE resolver defined earlier would have sent the
+# parts above through the mismatch comparison as well.
+CREATE TRIGGER cdr_uu FOR CONFLICT UPDATE_UPDATE ON t1 FOR EACH ROW
+  SET NEW.a = NEW.a + 200;
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 999 WHERE pk = 1;
+SET sql_log_bin = 1;
+
+--connection master
+UPDATE t1 SET a = 11 WHERE pk = 1;
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+--connection master
+SELECT * FROM t1 WHERE pk = 1;
+--connection slave
+SELECT * FROM t1 WHERE pk = 1;
+
+
+# Part 4. No conflict at all, a multi-row UPDATE whose two images together
+# cover every column. The slave is in sync, so no resolver may run.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+--connection master
+UPDATE t1 SET a = a + 1, b = b + 1 WHERE pk IN (1, 2, 3);
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t1 WHERE pk IN (1, 2, 3) ORDER BY pk;
+
+
+# Part 5. NOBLOB on a table that has a blob. The before image carries every
+# other column, so the image is short by the blob alone - and that is enough:
+# a resolved UPDATE_DELETE would write NEW with the slave's own default in
+# place of the master's blob.
+
+--connection master
+CREATE TABLE t2 (pk INT PRIMARY KEY, a INT DEFAULT 7, b TEXT) ENGINE=InnoDB;
+INSERT INTO t2 VALUES (1,1,'master'), (2,2,'master');
+--sync_slave_with_master
+
+--connection slave
+CREATE TRIGGER cdr_ud2 FOR CONFLICT UPDATE_DELETE ON t2 FOR EACH ROW
+  SET NEW.a = NEW.a + 300;
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+DELETE FROM t2 WHERE pk = 2;
+SET sql_log_bin = 1;
+
+--connection master
+SET @@session.binlog_row_image = NOBLOB;
+
+UPDATE t2 SET a = 22 WHERE pk = 2;
+SELECT * FROM t2 WHERE pk = 2;
+
+--connection slave
+--let $slave_sql_errno= 1032
+--source include/wait_for_slave_sql_error.inc
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t2 WHERE pk = 2;
+
+# Restore the local state and let the event through
+SET sql_log_bin = 0;
+INSERT INTO t2 VALUES (2, 22, 'master');
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+--connection master
+--sync_slave_with_master
+
+
+# Part 6. NOBLOB on a table that has no blob. The image is then the FULL one
+# and the resolver must engage.
+
+--connection slave
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+INSERT INTO t1 VALUES (20, 99, 99);
+SET sql_log_bin = 1;
+
+--connection master
+INSERT INTO t1 VALUES (20, 20, 20);
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t1 WHERE pk = 20;
+
+
+# Part 7. FULL_NODUP. The before image is whole, so the mismatch would be
+# seen, but the short after image is unpacked over the located slave record:
+# NEW would hold the slave's own b, never the master's, and keeping NEW would
+# not bring the two rows together. No resolver may run here either.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+UPDATE t1 SET b = 777 WHERE pk = 3;
+SET sql_log_bin = 1;
+
+--connection master
+SET @@session.binlog_row_image = FULL_NODUP;
+UPDATE t1 SET a = 5 WHERE pk = 3;
+SELECT * FROM t1 WHERE pk = 3;
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t1 WHERE pk = 3;
+
+
+# cleanup
+--connection master
+DROP TABLE t1, t2;
+--sync_slave_with_master
+--connection slave
+--source include/stop_slave.inc
+--evalp SET @@global.slave_run_triggers_for_rbr = $slave_run_triggers_for_rbr
+--source include/start_slave.inc
+
+--source include/rpl_end.inc
