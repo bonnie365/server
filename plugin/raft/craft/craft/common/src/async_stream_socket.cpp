@@ -31,6 +31,8 @@
 #include <cassert>
 #include <cerrno>
 
+#include <sys/socket.h>
+
 craft::AsyncStreamSocket::AsyncStreamSocket(boost::asio::io_context& ios)
   : socket_ { ios }
   , stream_ {}
@@ -134,6 +136,19 @@ void craft::AsyncStreamSocket::handle_connected(
   }
 }
 
+/* A failed non-blocking connect also makes the socket writable. The outcome
+ * of the connect is in SO_ERROR. */
+static craft::ErrorCode connect_result(
+  const craft::ClusterIoStream::NativeHandle& fd) noexcept
+{
+  int err = 0;
+  socklen_t len = sizeof(err);
+  if (fd.getsockopt(SOL_SOCKET, SO_ERROR, &err, &len) != 0) {
+    err = errno;
+  }
+  return err ? craft::make_system_error_code(err) : craft::ErrorCode {};
+}
+
 void craft::AsyncStreamSocket::wait_connected(
   ConnectCompletionHandlerType&& connect_completion_handler,
   HandshakeCompletionHandlerType&& handshake_completion_handler)
@@ -147,10 +162,13 @@ void craft::AsyncStreamSocket::wait_connected(
       if (!self->stream_) {
         return;
       }
-      LOG_DEBUG_F("async_stream_socket") << self << " connected";
       self->connect_waited_ = true;
-      connect_completion_handler(ec);
-      if (ec) {
+      const ErrorCode connect_ec
+        = ec ? ErrorCode(ec) : connect_result(self->stream_->native());
+      LOG_DEBUG_F("async_stream_socket")
+        << self << " connect result: " << connect_ec.message();
+      connect_completion_handler(connect_ec);
+      if (connect_ec) {
         return;
       }
       self->handle_connected(std::move(handshake_completion_handler));

@@ -974,6 +974,96 @@ BOOST_AUTO_TEST_CASE(cluster_io_service_async_connect_failure_handle)
   BOOST_REQUIRE_NO_THROW(handle.reset());
 }
 
+namespace {
+struct ConnectCountingStatusObserver : public craft::IoService::StatusObserver {
+  size_t connected_count { 0 };
+  size_t disconnected_count { 0 };
+  void notify_connected(const Connection&) override { ++connected_count; }
+  void notify_disconnected(ConnectionId) override { ++disconnected_count; }
+};
+} // namespace
+
+// A non-blocking connect to a closed port makes the socket writable with
+// ECONNREFUSED in SO_ERROR. This must be reported as a connect error, not
+// as an established connection.
+BOOST_AUTO_TEST_CASE(cluster_io_service_async_connect_refused)
+{
+  craft::TcpStreamFactory stream_factory {};
+  craft::RpcReader reader;
+  craft::ClusterIoServiceParams io_params { 0. };
+  craft::ClusterIoService io_service { stream_factory, reader, io_params,
+    craft::ClusterIoService::allow_filter, "client" };
+  ConnectCountingStatusObserver observer;
+  io_service.register_status_observer(&observer);
+
+  unsigned short closed_port = 0;
+  {
+    boost::asio::io_context ios;
+    boost::asio::ip::tcp::acceptor acceptor { ios,
+      { boost::asio::ip::make_address("127.0.0.1"), 0 } };
+    closed_port = acceptor.local_endpoint().port();
+  }
+
+  bool handler_called = false;
+  craft::ErrorCode connect_ec;
+  std::shared_ptr<craft::IoService::connection_handle> handle;
+  io_service.async_connect(craft::Address { "127.0.0.1", closed_port },
+    [&](auto ec, auto connection_handle) {
+      handler_called = true;
+      connect_ec = ec;
+      handle = std::move(connection_handle);
+    });
+  while (! handler_called) {
+    io_service.run_one();
+  }
+
+  BOOST_REQUIRE(connect_ec == craft::make_system_error_code(ECONNREFUSED));
+  BOOST_REQUIRE_EQUAL(observer.connected_count, 0);
+  handle.reset();
+  BOOST_REQUIRE_EQUAL(observer.disconnected_count, 0);
+  io_service.deregister_status_observer(&observer);
+}
+
+static size_t pending_connection_count(const craft::ClusterIoService& io_service)
+{
+  const auto state = io_service.as_ptree();
+  const auto child = state.get_child_optional("pending_connections");
+  return child ? child->size() : 0;
+}
+
+// A refused cluster connect must not notify status observers of a connect
+// or a disconnect.
+BOOST_AUTO_TEST_CASE(cluster_io_service_cluster_connect_refused)
+{
+  craft::TcpStreamFactory stream_factory {};
+  craft::RpcReader reader;
+  craft::ClusterIoServiceParams io_params { 0. };
+  craft::ClusterIoService io_service { stream_factory, reader, io_params,
+    craft::ClusterIoService::allow_filter, "client" };
+  ConnectCountingStatusObserver observer;
+  io_service.register_status_observer(&observer);
+
+  unsigned short closed_port = 0;
+  {
+    boost::asio::io_context ios;
+    boost::asio::ip::tcp::acceptor acceptor { ios,
+      { boost::asio::ip::make_address("127.0.0.1"), 0 } };
+    closed_port = acceptor.local_endpoint().port();
+  }
+
+  BOOST_REQUIRE(io_service.cluster_connect(craft::Id { "server" },
+                  craft::Address { "127.0.0.1", closed_port })
+    == craft::IoService::cluster_connect_result::success);
+  BOOST_REQUIRE_EQUAL(pending_connection_count(io_service), 1);
+  while (pending_connection_count(io_service) > 0) {
+    io_service.run_one();
+  }
+
+  BOOST_REQUIRE_EQUAL(observer.connected_count, 0);
+  BOOST_REQUIRE_EQUAL(observer.disconnected_count, 0);
+  io_service.deregister_status_observer(&observer);
+}
+
 BOOST_FIXTURE_TEST_CASE(cluster_io_service_register_rest, client_server_fixture)
 {
   bool read_complete = false;

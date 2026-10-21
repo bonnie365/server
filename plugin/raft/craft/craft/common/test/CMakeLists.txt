@@ -75,7 +75,9 @@ add_executable(craft_test ${CRAFT_TEST_SOURCES})
 set_source_files_properties(crc_test.cpp PROPERTIES COMPILE_FLAGS -foperator-names)
 
 # See cmake/boost.cmake for rationale.
-craft_boost_asio_suppress_null_dereference(tcp_stream_test.cpp)
+craft_boost_asio_suppress_null_dereference(
+  cluster_io_service_test.cpp
+  tcp_stream_test.cpp)
 
 # Link libraries to craft_test
 set(CRAFT_TEST_LIBRARIES

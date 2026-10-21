@@ -129,7 +129,7 @@ public:
     {
       return ::getpeername(fd_, addr, addrlen);
     }
-    int getsockopt(int level, int optname, void* optval, socklen_t* optlen) const
+    int getsockopt(int level, int optname, void* optval, socklen_t* optlen) const noexcept
     {
       return ::getsockopt(fd_, level, optname, optval, optlen);
     }

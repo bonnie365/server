@@ -166,15 +166,20 @@ struct craft::ClusterIoService::connection_handle
   public std::enable_shared_from_this<connection_handle> {
 
   ClusterIoServiceImpl& io_service_;
+  /* Observers are notified of a disconnect only after a notified connect
+   * or accept. */
+  bool connected_notified_;
   connection_handle(ClusterIoService& io_service)
     : AsyncStreamSocket { io_service.impl_->io_service() }
     , io_service_ { *io_service.impl_ }
+    , connected_notified_ { false }
   {
   }
 
   connection_handle(TcpConnection& connection)
     : AsyncStreamSocket { connection.io_service_.io_service() }
     , io_service_ { connection.io_service_ }
+    , connected_notified_ { connection.connected_notified_ }
   {
     /* assign() throws if the connection has already been released or
      * closed. That only happens via TcpConnection::close(), which clears
@@ -225,9 +230,11 @@ struct craft::ClusterIoService::connection_handle
     try {
       if (auto stream = release()) {
         stream->shutdown();
-        io_service_.notify_observers(
-          [stream_ptr = stream.get()](
-            auto obs) { obs->notify_disconnected(stream_ptr); });
+        if (connected_notified_) {
+          io_service_.notify_observers(
+            [stream_ptr = stream.get()](
+              auto obs) { obs->notify_disconnected(stream_ptr); });
+        }
       }
     } catch (const std::exception& e) {
       log_warn() << "Failed to shut down connection handle: " << e.what();
@@ -282,6 +289,7 @@ void craft::ClusterIoService::async_connect(const Address& address,
           ? handle->remote_address()->to_string()
           : "unknown";
         const char* scheme = handle->scheme();
+        handle->connected_notified_ = true;
         impl_->notify_observers(
           [handle, &local_address, &remote_address, scheme](auto obs) {
             obs->notify_connected(

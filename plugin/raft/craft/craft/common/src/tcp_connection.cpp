@@ -344,8 +344,9 @@ void craft::TcpConnection::remove_from_connections()
   connections_ = nullptr;
 }
 
-void craft::TcpConnection::notify_accepted() const
+void craft::TcpConnection::notify_accepted()
 {
+  connected_notified_ = true;
   io_service_.handlers_.for_each_connection_handler(
     [id = log_id(), remote_address = remote_address()](
       const std::shared_ptr<IoServiceConnectionHandler>& handler) {
@@ -362,8 +363,9 @@ void craft::TcpConnection::notify_accepted() const
   io_service_.io_tracker_.record_connection(*this, "accepted");
 }
 
-void craft::TcpConnection::notify_connected() const
+void craft::TcpConnection::notify_connected()
 {
+  connected_notified_ = true;
   io_service_.handlers_.for_each_connection_handler(
     [id = log_id(), remote_address = remote_address()](
       const std::shared_ptr<IoServiceConnectionHandler>& handler) {
@@ -381,7 +383,8 @@ void craft::TcpConnection::notify_connected() const
 
 void craft::TcpConnection::notify_disconnected() const
 {
-  if (stream_ptr()) { /* Not converted to connection handle*/
+  /* stream_ptr() is null after conversion to a connection handle. */
+  if (connected_notified_ && stream_ptr()) {
     io_service_.notify_observers(
       [this](auto obs) { obs->notify_disconnected(this->stream_ptr()); });
   }

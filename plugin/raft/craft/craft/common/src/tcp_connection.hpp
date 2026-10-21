@@ -88,8 +88,8 @@ public:
   // end AsyncStreamSocket
 
   void assign_addresses();
-  void notify_accepted() const;
-  void notify_connected() const;
+  void notify_accepted();
+  void notify_connected();
   void notify_disconnected() const;
   void notify_send_buffer_size() const;
 
@@ -176,6 +176,9 @@ private:
   Clock::duration timeout_;
   std::shared_ptr<IoService::deadline_timer> keepalive_timer_;
   bool closed_{false};
+  /* Observers are notified of a disconnect only after a notified connect
+   * or accept. */
+  bool connected_notified_{false};
 };
 
 static inline std::ostream& operator<<(std::ostream& os, TcpConnection::state state)

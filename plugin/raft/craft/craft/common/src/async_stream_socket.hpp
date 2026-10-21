@@ -79,8 +79,8 @@ public:
 
   /**
    * Wait until connecting socket becomes connected.
-   * The @p connect_completion_handler will be called when the socket
-   * becomes connected.
+   * The @p connect_completion_handler will be called when the connect
+   * completes, with an error code if the connect failed.
    * The @p handshake_completion_handler will be called when the handshake
    * of the underlying transport is completed.
    */
