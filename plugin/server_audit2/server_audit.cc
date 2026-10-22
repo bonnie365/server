@@ -777,7 +777,7 @@ static int sql_command_to_cmdtype(int sql_command)
     case SQLCOM_DROP_ROLE:
       return EVENT_OPT_QUERY_DCL;
     default:
-      return EVENT_OPT_ALL;
+      return 0;
   }
 }
 

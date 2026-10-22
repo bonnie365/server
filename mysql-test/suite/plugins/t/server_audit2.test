@@ -355,6 +355,8 @@ insert into sa_db.t1 values (1, 'one');
 connection default;
 --sleep 2
 disconnect con1;
+--let $count_sessions= 1
+--source include/wait_until_count_sessions.inc
 select * from mysql.server_audit_users;
 
 set global server_audit_logging= OFF;
@@ -393,13 +395,14 @@ show status like 'server_audit_current_log';
 set global server_audit_file_path='nonexisting_dir/';
 show status like 'server_audit_current_log';
 show variables like 'server_audit%';
-uninstall plugin server_audit;
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
 
+let $MYSQLD_DATADIR= `SELECT @@datadir`;
+
 --enable_ps2_protocol
 
-let $MYSQLD_DATADIR= `SELECT @@datadir`;
+
 # replace stored SSL verison with constant string "TLS_VERSION"
 --replace_result $ssl_version TLS_VERSION
 # replace the timestamp and the hostname with constant values
@@ -407,3 +410,36 @@ let $MYSQLD_DATADIR= `SELECT @@datadir`;
 cat_file $MYSQLD_DATADIR/server_audit.log;
 remove_file $MYSQLD_DATADIR/server_audit.log;
 
+#
+# MENT-3160: Enterprise Audit filter logs SET and COMMIT statements
+# despite query_event ["DDL","DCL"] in ES 10.6.27
+#
+
+
+CREATE USER 'aud_t'@'%' IDENTIFIED BY 'Test#123';
+GRANT ALL ON *.* TO 'aud_t'@'%';
+INSERT INTO mysql.server_audit_filters VALUES('f', '{"query_event":["DDL"]}');
+INSERT INTO mysql.server_audit_users VALUES('%', 'aud_t', 'f');
+SET GLOBAL server_audit_reload_filters = ON;
+SET GLOBAL server_audit_logging = ON;
+set global server_audit_file_path='server_audit.log';
+FLUSH LOGS;
+
+connect (con1,localhost,aud_t,Test#123,test);
+SET autocommit=0;
+COMMIT;
+CREATE TABLE t (id INT);
+DROP TABLE t;
+connection default;
+disconnect con1;
+
+DROP USER 'aud_t'@'%';
+
+# replace the timestamp and the hostname with constant values
+--replace_regex /[0-9]* [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\,[^,]*\,/TIME,HOSTNAME,/ /localhost:(?:[0-9]+|unavailable)/localhost:PORT/ /\,[1-9][0-9]*\,/,1,/ /\,[1-9][0-9]*/,ID/
+cat_file $MYSQLD_DATADIR/server_audit.log;
+remove_file $MYSQLD_DATADIR/server_audit.log;
+
+truncate mysql.server_audit_filters;
+truncate mysql.server_audit_users;
+uninstall plugin server_audit;

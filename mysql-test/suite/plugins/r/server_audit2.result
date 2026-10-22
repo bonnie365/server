@@ -486,9 +486,6 @@ server_audit_syslog_ident	mysql-server_auditing
 server_audit_syslog_info	
 server_audit_syslog_priority	LOG_INFO
 server_audit_timestamp_format	%Y%m%d %H:%i:%s
-uninstall plugin server_audit;
-Warnings:
-Warning	1620	Plugin is busy and will be uninstalled on shutdown
 truncate mysql.server_audit_filters;
 truncate mysql.server_audit_users;
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,test,file_path=server_audit.log,ID
@@ -632,7 +629,6 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'INSERT INTO mysql.server_au
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,server_audit_users,
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'INSERT INTO mysql.server_audit_users VALUES (\'%\',\'root\',\'query_ddl\')',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'create table t1(id int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'drop table t1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'create procedure pr1() insert into test.t1 values ("foo", 42)',ID
@@ -640,7 +636,6 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'create function fn1(i int) 
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'drop procedure pr1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'drop function fn1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'create table t1(id int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'insert into t1 values (1), (2)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select * from t1',ID
@@ -652,7 +647,6 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'drop procedure pr1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'drop function fn1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'UPDATE mysql.server_audit_users SET filtername= \'query_dml\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'insert into t1 values (1), (2)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select * from t1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'select 2',ID
@@ -661,21 +655,16 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'/*! select 2*/',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'/*comment*/ select 2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'UPDATE mysql.server_audit_users SET filtername= \'query_dcl\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'CREATE USER u1 IDENTIFIED BY *****',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'GRANT ALL ON sa_db TO u2 IDENTIFIED BY *****',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET PASSWORD \n# comment\nFOR u1 = PASSWORD(*****)',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET PASSWORD FOR u1=<secret>',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'CREATE USER u3 IDENTIFIED BY *****',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'drop user u1, u2, u3',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET GLOBAL server_audit_reload_filters=ON',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'insert into t1 values (1), (2)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,file_path=server_audit.log,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,rotate_size=1000000,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,file_rotations=9,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,logging=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'set global server_audit_logging= on',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'UPDATE mysql.server_audit_users SET filtername= \'log_all\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,sa_db,reload_filters=ON,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,sa_db,'SET GLOBAL server_audit_reload_filters=ON',ID
@@ -855,3 +844,39 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,file_path=  ,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,rotate_size=1000000,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,file_rotations=9,ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,file_path=nonexisting_dir/,ID
+CREATE USER 'aud_t'@'%' IDENTIFIED BY 'Test#123';
+GRANT ALL ON *.* TO 'aud_t'@'%';
+INSERT INTO mysql.server_audit_filters VALUES('f', '{"query_event":["DDL"]}');
+INSERT INTO mysql.server_audit_users VALUES('%', 'aud_t', 'f');
+SET GLOBAL server_audit_reload_filters = ON;
+SET GLOBAL server_audit_logging = ON;
+set global server_audit_file_path='server_audit.log';
+FLUSH LOGS;
+connect  con1,localhost,aud_t,Test#123,test;
+SET autocommit=0;
+COMMIT;
+CREATE TABLE t (id INT);
+DROP TABLE t;
+connection default;
+disconnect con1;
+DROP USER 'aud_t'@'%';
+TIME,HOSTNAME,root,localhost:PORT,ID,0,AUDIT_CONFIG,,file_path=server_audit.log,0
+TIME,HOSTNAME,root,localhost:PORT,ID,0,AUDIT_CONFIG,,rotate_size=1000000,0
+TIME,HOSTNAME,root,localhost:PORT,ID,0,AUDIT_CONFIG,,file_rotations=9,0
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'set global server_audit_file_path=\'server_audit.log\'',0
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'FLUSH LOGS',0
+TIME,HOSTNAME,aud_t,localhost:PORT,ID,ID,QUERY,test,'CREATE TABLE t (id INT)',0
+TIME,HOSTNAME,aud_t,localhost:PORT,ID,ID,QUERY,test,'DROP TABLE t',0
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,db,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,tables_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,columns_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,procs_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,proxies_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,roles_mapping,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,WRITE,mysql,global_priv,
+TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP USER \'aud_t\'@\'%\'',0
+truncate mysql.server_audit_filters;
+truncate mysql.server_audit_users;
+uninstall plugin server_audit;
+Warnings:
+Warning	1620	Plugin is busy and will be uninstalled on shutdown

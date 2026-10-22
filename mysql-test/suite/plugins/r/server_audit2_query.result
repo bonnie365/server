@@ -367,67 +367,41 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'select * from test.t_doesnt_exis
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE mysql.server_audit_users SET filtername= \'query_read\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT 1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT 1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT * from d1.t1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'select * from test.t_doesnt_exist',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DELETE FROM d1.t1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE mysql.server_audit_users SET filtername= \'query_dml\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT 1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT 1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SELECT * from d1.t1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DELETE FROM d1.t1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'select * from test.t_doesnt_exist',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE mysql.server_audit_users SET filtername= \'query_ddl\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE DATABASE d1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'ALTER TABLE d1.t1 ADD COLUMN (id2 int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'RENAME TABLE d1.t1 to d1.t2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP TABLE d1.t2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP DATABASE d1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE USER u1 IDENTIFIED BY *****',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'GRANT ALL ON *.* TO u1 IDENTIFIED BY *****',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'drop user u1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'INSERT INTO d1.t1 VALUES (1)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE d1.t1 SET id=2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DELETE FROM d1.t1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'UPDATE mysql.server_audit_users SET filtername= \'query_combined\' where host=\'%\' and user=\'root\'',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,AUDIT_CONFIG,,reload_filters=ON,ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET GLOBAL server_audit_reload_filters=ON',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SHOW STATUS LIKE "Server_audit_session_filter"',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE DATABASE d1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE TABLE d1.t1 (id int)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'ALTER TABLE d1.t1 ADD COLUMN (id2 int)',ID
@@ -436,7 +410,4 @@ TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP TABLE d1.t2',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'DROP DATABASE d1',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'CREATE USER u1 IDENTIFIED BY *****',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'GRANT ALL ON *.* TO u1 IDENTIFIED BY *****',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'SET PASSWORD FOR u1 = PASSWORD(*****)',ID
 TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'drop user u1',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'syntax_error_query',ID
-TIME,HOSTNAME,root,localhost:PORT,ID,ID,QUERY,,'uninstall plugin server_audit',ID
