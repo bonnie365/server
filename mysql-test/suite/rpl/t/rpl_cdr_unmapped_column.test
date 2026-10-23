@@ -1,0 +1,231 @@
+--source include/have_binlog_format_row.inc
+--source include/have_innodb.inc
+--source include/master-slave.inc
+
+# A complete row image is not the same as a complete record.
+#
+# COMPLETE_ROWS_F says the master sent every column it has. It does not say
+# every slave column received a value: where the master's column has no
+# counterpart on the slave the slave's own column keeps the table default.
+# With the column counts equal COMPLETE_ROWS_F still holds, so find_row()
+# refines the flag by has_value_set, and the refinement must reach the
+# caller - both the mismatch comparison and the conflict routing answer the
+# same question.
+#
+# Both shapes of the difference are here. In t3 the master's third column is
+# c and the slave's is d, so a master column has no counterpart. In t4 the
+# slave is simply wider, every master column mapped and one of its own left
+# over. Each of the six parts reports how many triggers the conflict ran,
+# and none may run any: the record the applier holds is part the master's
+# and part the slave's own, so a resolver would read values no master row
+# ever had. The event takes the plain applier path instead, and a divergence
+# stays the ordinary replication error.
+
+--connection slave
+--source include/stop_slave.inc
+--let $slave_run_triggers_for_rbr= `select @@global.slave_run_triggers_for_rbr`
+SET @@global.slave_run_triggers_for_rbr = YES;
+call mtr.add_suppression("Can.t find record in 't3'");
+call mtr.add_suppression("Slave: Duplicate entry .[39]. for key .PRIMARY.");
+--source include/start_slave.inc
+
+--connection master
+--let $binlog_row_metadata= `select @@global.binlog_row_metadata`
+# the column names travel with the event, so the slave maps by name
+SET @@global.binlog_row_metadata = FULL;
+CREATE TABLE t3 (pk INT PRIMARY KEY, a INT DEFAULT 7, c INT DEFAULT 8)
+  ENGINE=InnoDB;
+INSERT INTO t3 VALUES (1,1,1), (2,2,2);
+--sync_slave_with_master
+
+--connection slave
+SET sql_log_bin = 0;
+ALTER TABLE t3 CHANGE c d INT DEFAULT 8;
+SET sql_log_bin = 1;
+
+CREATE TRIGGER cdr_uu3 FOR CONFLICT UPDATE_UPDATE ON t3 FOR EACH ROW
+  SET NEW.a = NEW.a + 200;
+CREATE TRIGGER cdr_ud3 FOR CONFLICT UPDATE_DELETE ON t3 FOR EACH ROW
+  SET NEW.a = NEW.a + 300;
+
+--let $status_var= Executed_triggers
+
+
+# Part 1. UPDATE_UPDATE. binlog_row_image is left at FULL, so a is in both
+# images and the slave's divergence in it is a mismatch to be found. It is
+# not looked for: d never received a value, so find_row() clears the flag.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+UPDATE t3 SET a = 999 WHERE pk = 1;
+SET sql_log_bin = 1;
+
+--connection master
+UPDATE t3 SET c = 11 WHERE pk = 1;
+SELECT * FROM t3 WHERE pk = 1;
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t3 WHERE pk = 1;
+
+
+# Part 2. UPDATE_DELETE. The row is gone on the slave, which the PRIMARY KEY
+# lookup sees without any comparison. Routed to the resolver it would come
+# back as NEW, whose d is the slave's default and never the master's c.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+DELETE FROM t3 WHERE pk = 2;
+SET sql_log_bin = 1;
+
+--connection master
+UPDATE t3 SET a = 22 WHERE pk = 2;
+SELECT * FROM t3 WHERE pk = 2;
+
+--connection slave
+--let $slave_sql_errno= 1032
+--source include/wait_for_slave_sql_error.inc
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t3 WHERE pk = 2;
+
+# Restore the local state and let the event through
+SET sql_log_bin = 0;
+INSERT INTO t3 VALUES (2, 22, 2);
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+--connection master
+--sync_slave_with_master
+
+
+# Part 3. INSERT_INSERT. The duplicate key is the engine's own, so no
+# comparison is involved and find_row() is never called. Keeping NEW would
+# write the table default over the slave's own d.
+
+--connection slave
+CREATE TRIGGER cdr_ii3 FOR CONFLICT INSERT_INSERT ON t3 FOR EACH ROW
+  SET NEW.a = NEW.a + 100;
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+INSERT INTO t3 VALUES (3, 99, 77);
+SET sql_log_bin = 1;
+
+--connection master
+INSERT INTO t3 VALUES (3, 3, 33);
+
+--connection slave
+--let $slave_sql_errno= 1062
+--source include/wait_for_slave_sql_error.inc
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t3 WHERE pk = 3;
+
+# Restore the local state and let the event through
+SET sql_log_bin = 0;
+DELETE FROM t3 WHERE pk = 3;
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+--connection master
+--sync_slave_with_master
+
+
+# The slave is wider: it has every master column and one of its own, which
+# no image can ever carry. m_width is short of s->fields, so COMPLETE_ROWS_F
+# is not set in the first place and the flag never reaches find_row() true.
+
+--connection master
+CREATE TABLE t4 (pk INT PRIMARY KEY, a INT DEFAULT 7) ENGINE=InnoDB;
+INSERT INTO t4 VALUES (1,1), (2,2);
+--sync_slave_with_master
+
+--connection slave
+SET sql_log_bin = 0;
+ALTER TABLE t4 ADD x INT DEFAULT 0;
+UPDATE t4 SET x = 5;
+SET sql_log_bin = 1;
+
+CREATE TRIGGER cdr_ii4 FOR CONFLICT INSERT_INSERT ON t4 FOR EACH ROW
+  SET NEW.a = NEW.a + 100;
+CREATE TRIGGER cdr_uu4 FOR CONFLICT UPDATE_UPDATE ON t4 FOR EACH ROW
+  SET NEW.a = NEW.a + 200;
+
+
+# Part 4. No divergence at all. The slave's own column keeps its value, the
+# master's update applies, nothing is a conflict.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+--connection master
+UPDATE t4 SET a = 11 WHERE pk = 1;
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t4 ORDER BY pk;
+
+
+# Part 5. UPDATE_UPDATE. The slave diverges in a, which both sides have, yet
+# the mismatch is not looked for and the master's value simply lands.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+UPDATE t4 SET a = 999 WHERE pk = 2;
+SET sql_log_bin = 1;
+
+--connection master
+UPDATE t4 SET a = 22 WHERE pk = 2;
+--sync_slave_with_master
+
+--connection slave
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t4 WHERE pk = 2;
+
+
+# Part 6. INSERT_INSERT. Keeping NEW would write the table default over the
+# slave's own x, so the duplicate is reported instead.
+
+--let $value_0= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+
+SET sql_log_bin = 0;
+INSERT INTO t4 VALUES (9, 99, 5);
+SET sql_log_bin = 1;
+
+--connection master
+INSERT INTO t4 VALUES (9, 9);
+
+--connection slave
+--let $slave_sql_errno= 1062
+--source include/wait_for_slave_sql_error.inc
+--let $value_1= query_get_value("SHOW GLOBAL STATUS LIKE '$status_var'", Value, 1)
+--evalp SELECT $value_1 - $value_0 AS cdr_triggers_fired
+SELECT * FROM t4 WHERE pk = 9;
+
+# Restore the local state and let the event through
+SET sql_log_bin = 0;
+DELETE FROM t4 WHERE pk = 9;
+SET sql_log_bin = 1;
+--source include/start_slave.inc
+--connection master
+--sync_slave_with_master
+
+
+# cleanup
+--connection master
+DROP TABLE t3, t4;
+--evalp SET @@global.binlog_row_metadata = $binlog_row_metadata
+--sync_slave_with_master
+--connection slave
+--source include/stop_slave.inc
+--evalp SET @@global.slave_run_triggers_for_rbr = $slave_run_triggers_for_rbr
+--source include/start_slave.inc
+
+--source include/rpl_end.inc

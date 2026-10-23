@@ -5090,7 +5090,7 @@ protected:
   int find_key(const rpl_group_info *); // Find a best key to use in find_row()
   uint find_key_parts(const KEY *key) const;
   bool use_pk_position() const;
-  int find_row(rpl_group_info *, bool);
+  int find_row(rpl_group_info *, bool &);
   int update_sequence();
 
   // Unpack the current row into m_table->record[0], but with
