@@ -1846,6 +1846,11 @@ bool Table_triggers_list::check_n_load(THD *thd, const LEX_CSTRING *db,
         if (parser_state.init(thd, (char*) trg_create_str->str,
                               trg_create_str->length))
           goto err_with_lex_cleanup;
+        /*
+          Name-only loads (DROP/RENAME TABLE, I_S.TRIGGERS) need every
+          trigger name, e.g. for the .TRN files.
+        */
+        parser_state.m_lip.ignore_kill= names_only;
 
         if (!trigger_list->client_cs_names.is_empty())
           creation_ctx= Trigger_creation_ctx::create(thd,
@@ -1873,6 +1878,10 @@ bool Table_triggers_list::check_n_load(THD *thd, const LEX_CSTRING *db,
         thd->push_internal_handler(&error_handler);
 
         Sql_path_instant_set path_save(thd, sql_path);
+        DBUG_EXECUTE_IF("kill_on_second_trigger_load",
+                        if (trg_create_str !=
+                            trigger_list->definitions_list.head())
+                          thd->set_killed(KILL_QUERY););
 
         bool parse_error= parse_sql(thd, & parser_state, creation_ctx);
         thd->pop_internal_handler();
@@ -1882,6 +1891,13 @@ bool Table_triggers_list::check_n_load(THD *thd, const LEX_CSTRING *db,
           sp_head::destroy(lex.sphead);
           lex.sphead= nullptr;
         }
+
+        /*
+          The handler swallowed the kill error raised in parse_sql(). Raise
+          it again, the trigger is not broken.
+        */
+        if (parser_state.m_lip.fail_if_stopped_on_kill())
+          goto err_with_lex_cleanup;
 
         /*
           Not strictly necessary to invoke this method here, since we know
@@ -2083,6 +2099,9 @@ err_with_lex_cleanup:
   }
 
 error:
+  /* Not all callers delete table->triggers on error, closefrm() does not. */
+  delete table->triggers;
+  table->triggers= NULL;
   if (unlikely(!thd->is_error()))
   {
     /*
