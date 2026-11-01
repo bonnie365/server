@@ -45,6 +45,7 @@ public:
   int handle_view(wsrep::view &&, long long provider_position);
   int handle_write_set(rrp_write_set_t *, bool);
   int handle_error_vote(rrp_apply_error_t*, rrp_vote_result_t, bool);
+  void handle_inconsistency(bool inconsistent);
   int handle_sync();
   int handle_sst_request(const std::string& method, const std::string& address);
   void handle_desync(int error_code, int desync_count);
@@ -324,6 +325,12 @@ private:
      below. Atomic so that fast path can also observe the error without
      taking m_last_committed_mutex. */
   mutable std::atomic<bool> m_last_committed_error;
+
+  /* The node is inconsistent with the group. The source of truth is the
+     Raft plugin (state file), this is its mirror for status reporting and
+     for enter_toi(). Cleared when the node has successfully joined after SST.
+     Updated via handle_inconsistency(). */
+  std::atomic<bool> m_inconsistent;
 
   enum class Desync_state {
     IDLE,

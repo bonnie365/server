@@ -6,9 +6,6 @@
 --source include/big_test.inc
 --source include/force_restart.inc
 
---let $raft_skip_reason = Raft does not have Inconsistent state required by this test
---source include/not_raft_plugin.inc
-
 --let $galera_connection_name = node_3
 --let $galera_server_number = 3
 --source include/galera_connect.inc
@@ -47,6 +44,7 @@ DROP TABLE t1;
 
 --connection node_2
 CALL mtr.add_suppression("inconsistent with group");
+CALL mtr.add_suppression("RAFT: Inconsistent with group. My vote is: ");
 CALL mtr.add_suppression("Failed to send NBO-end");
 CALL mtr.add_suppression("NBO phase two begin failed for:");
 CALL mtr.add_suppression("WSREP: Closing during nonblocking operation. Node will be left in inconsistent state and must be re-initialized either by full SST or from backup.");

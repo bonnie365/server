@@ -7,8 +7,6 @@
 --source include/big_test.inc
 --source include/have_debug.inc
 --source include/have_debug_sync.inc
---let $raft_skip_reason = Raft does not have Inconsistent state required by this test
---source include/not_raft_plugin.inc
 
 --let $galera_connection_name = node_3
 --let $galera_server_number = 3
@@ -66,6 +64,7 @@ CALL mtr.add_suppression('last left .* greater than drain seqno');
 --connection node_2
 SET DEBUG_SYNC = 'RESET';
 CALL mtr.add_suppression("inconsistent with group");
+CALL mtr.add_suppression("RAFT: Inconsistent with group. My vote is: ");
 CALL mtr.add_suppression("Failed to send NBO-end");
 CALL mtr.add_suppression("NBO phase two begin failed for:");
 CALL mtr.add_suppression("Failed to report last committed .*");

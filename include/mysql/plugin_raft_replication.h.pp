@@ -906,6 +906,7 @@ extern "C"
                                rrp_const_buf_t not_after);
     void (*log_message)(rrp_log_level_t, const char *msg);
     PSI_socket_key (*get_psi_socket_key)();
+    void (*handle_inconsistency)(rrp_handler_context_t *, bool inconsistent);
     rrp_handler_context_t *context;
   } rrp_handler_t;
   typedef struct st_rrp_cluster_config

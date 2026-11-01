@@ -412,6 +412,12 @@ int handle_error_vote(rrp_handler_context_t *context,
   return provider->handle_error_vote(error_vote, result, is_local);
 }
 
+void handle_inconsistency(rrp_handler_context_t *context, bool inconsistent)
+{
+  auto provider= (Wsrep_provider_raft *) context;
+  provider->handle_inconsistency(inconsistent);
+}
+
 int handle_sync(rrp_handler_context_t *context)
 {
   auto provider= (Wsrep_provider_raft *) context;
@@ -1050,6 +1056,7 @@ Wsrep_provider_raft::make_provider(wsrep::server_state &server_state,
                                    ::notify_TLS_details,
                                    ::log_message,
                                    ::get_psi_socket_key,
+                                   ::handle_inconsistency,
                                    (rrp_handler_context_t *) provider.get()};
   if (raft->init(server_state.address().c_str(), &rrp_handler))
   {
@@ -1078,6 +1085,7 @@ Wsrep_provider_raft::Wsrep_provider_raft(wsrep::server_state &server_state,
       m_last_received{}, m_last_committed{0},
       m_last_committed_low{wsrep::seqno::undefined().get()},
       m_last_committed_waiters{}, m_last_committed_error{false},
+      m_inconsistent{true}, // needs SST until proven otherwise
       m_desync_state{Desync_state::IDLE},
       m_pause_seqno{}, m_pause_state{Pause_state::IDLE}, m_services{services},
       m_status{}, m_raft{raft}
@@ -1400,6 +1408,11 @@ catch (const wsrep::runtime_error &e)
 {
   wsrep::log_warning() << "Failed to handle error vote: " << e.what();
   return 1;
+}
+
+void Wsrep_provider_raft::handle_inconsistency(bool inconsistent)
+{
+  m_inconsistent.store(inconsistent, std::memory_order_release);
 }
 
 int Wsrep_provider_raft::handle_sync()
@@ -2732,9 +2745,23 @@ enum Wsrep_provider_raft::status Wsrep_provider_raft::enter_toi(
   write_set.update_status(m_status);
 
   write_set.notify_sent_and_wait_certified();
-  const auto status= make_wsrep_cert_status(write_set.cert_result);
+  auto status= make_wsrep_cert_status(write_set.cert_result);
+  const bool is_nbo_end= write_set.kind == RRP_KIND_NBO_END;
   if (status != success)
   {
+    /* The request was canceled. If the node was just isolated from the
+     * cluster (non-primary), error_connection_failed makes the caller
+     * retry until the node is back or the operation times out. However, if
+     * the node is inconsistent (e.g. it lost an error vote), it is leaving
+     * the cluster and will not come back, so NBO end can never be
+     * completed. Report provider failure in that case to prevent the caller
+     * from polling until timeout. Unlike error_fatal used above, this lets
+     * the caller keep the original error of the statement. */
+    if (is_nbo_end && status == error_connection_failed &&
+        m_inconsistent.load(std::memory_order_acquire))
+    {
+      status= error_provider_failed;
+    }
     const auto conflict_seqno= std::move(write_set).conflict_seqno();
     WSREP_DEBUG("Certification result not success for TOI: %d (%s), conflict "
                 "seqno: %llu",
@@ -3015,9 +3042,14 @@ Wsrep_provider_raft::enc_set_key(const wsrep::const_buffer &key)
 
 
 /* Get galera state enumeration. */
-static int get_galera_state(const wsrep::server_state& server_state, bool desynced)
+static int get_galera_state(const wsrep::server_state& server_state,
+                            bool desynced, bool inconsistent)
 {
   // Galera-compatible behavior.
+  if (inconsistent)
+  {
+    return WSREP_MEMBER_ERROR;
+  }
   if (desynced)
   {
     return WSREP_MEMBER_DONOR;
@@ -3046,9 +3078,14 @@ static int get_galera_state(const wsrep::server_state& server_state, bool desync
 
 /* Return local_state_comment string compatible with Galera. */
 static const char *
-get_galera_state_comment(const wsrep::server_state &server_state, bool desynced)
+get_galera_state_comment(const wsrep::server_state &server_state,
+                         bool desynced, bool inconsistent)
 {
   // Galera-compatible behavior.
+  if (inconsistent)
+  {
+    return "Inconsistent";
+  }
   if (desynced)
   {
     return "Donor/Desynced";
@@ -3099,10 +3136,12 @@ Wsrep_provider_raft::status() const
       std::to_string(m_last_committed.load(std::memory_order_relaxed))});
   ret.push_back(status_variable{
       "local_state", std::to_string(get_galera_state(server_state_,
-                     m_status.desync_count.load(std::memory_order_relaxed)))});
+                     m_status.desync_count.load(std::memory_order_relaxed),
+                     m_inconsistent.load(std::memory_order_acquire)))});
   ret.push_back(status_variable{"local_state_comment",
       get_galera_state_comment(server_state_,
-                     m_status.desync_count.load(std::memory_order_relaxed))});
+                     m_status.desync_count.load(std::memory_order_relaxed),
+                     m_inconsistent.load(std::memory_order_acquire))});
   ret.push_back(status_variable{
       "local_cert_failures", std::to_string(m_status.local_cert_failures.load(
                                  std::memory_order_relaxed))});

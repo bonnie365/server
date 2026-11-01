@@ -979,7 +979,7 @@ Raft_replication_service::Raft_replication_service(
           m_io_service, "liveness")},
       m_last_reported_committed_index{},
       m_event_visitor{std::make_unique<event_visitor>(*this)},
-      m_last_applied_index{0}, m_last_committed_index{0}, m_inconsistent{},
+      m_last_applied_index{0}, m_last_committed_index{0}, m_inconsistent{true},
       m_last_committed_mutex{}, m_sync_wait_handlers{},
       m_desync_wait_handlers{}, m_local_requests{}, m_local_votes{},
       m_vote_results{}, m_handler{handler}, m_states{*this},
@@ -989,6 +989,29 @@ Raft_replication_service::Raft_replication_service(
       m_sst_request_handle{}
 {
   raft::log_info() << "Starting with node_id " << m_own_id;
+  /* Only a valid state file makes the node state comparable with the
+   * group. A missing file means a node that has not been initialized yet, a
+   * nil cluster id is how an inconsistent node is marked, see
+   * disconnect_mark_inconsistent(). Either way, state transfer is required,
+   * and only a successful SST (or bootstrap) clears this. */
+  if (!m_grastate.exists() || m_grastate.read_cluster_id().is_nil())
+  {
+    if (m_grastate.exists())
+    {
+      raft::log_warn() << "Node state is inconsistent with the group, "
+                          "state transfer is required.";
+    }
+    else
+    {
+      raft::log_info() << "Node state is not initialized, "
+                          "state transfer or bootstrap is required.";
+    }
+    m_handler->handle_inconsistency(m_handler->context, true);
+  }
+  else
+  {
+    m_inconsistent= false;
+  }
   if (m_grastate.exists() && !m_grastate.read_safe_to_recover())
   {
     CRAFT_RUNTIME_ERROR("The node is not safe to recover. Remove "
@@ -1105,6 +1128,9 @@ void Raft_replication_service::disconnect_mark_inconsistent()
 
   if (!m_inconsistent)
   {
+    /* Tell the server before the disconnect is posted so that the state is
+     * visible by the time the node is seen as disconnected. */
+    m_handler->handle_inconsistency(m_handler->context, true);
     auto ret= (m_io_service.post([this](auto ec) {
       if (ec)
       {
@@ -1176,6 +1202,13 @@ void Raft_replication_service::bootstrap(const std::string &cluster_name,
     cluster_id= craft::Id::random();
   }
   m_grastate.write(m_own_id, cluster_id, true, start_position, true);
+  /* The state file is valid now, the bootstrapping node defines the state
+   * of the group. */
+  {
+    std::lock_guard<std::mutex> lock(m_last_committed_mutex);
+    m_inconsistent= false;
+  }
+  m_handler->handle_inconsistency(m_handler->context, false);
 
   craft::BufferOutputStream os{cluster_meta};
   mraft::write_helper<mraftp::ClusterMeta>(
@@ -1405,6 +1438,25 @@ void Raft_replication_service::become_connected(
   raft::log_info() << "Become connected, last applied index "
                   << m_last_applied_index << " first event index "
                   << event->index();
+  /* Successful join normally means the state is again comparable with the
+   * cluster, so the inconsistent state can be cleared. But if the node became
+   * inconsistent in this process (the plugin flag is set) or the state file
+   * still carries no valid cluster id, no SST has happened since and the
+   * state must stay inconsistent. */
+  bool inconsistent;
+  {
+    std::lock_guard<std::mutex> lock(m_last_committed_mutex);
+    inconsistent= m_inconsistent;
+  }
+  if (inconsistent || m_grastate.read_cluster_id().is_nil())
+  {
+    raft::log_warn() << "Connected while inconsistent with the group, "
+                        "state transfer is still required.";
+  }
+  else
+  {
+    m_handler->handle_inconsistency(m_handler->context, false);
+  }
   /* As the first event can be either CcEvent or RequestEvent, the cluster
    * ID must be read from local grastate file. This ID is known to be correct
    * as it is checked in `register_admin()` when connecting the cluster.*/

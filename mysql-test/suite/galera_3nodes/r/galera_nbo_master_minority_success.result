@@ -80,6 +80,7 @@ CALL mtr.add_suppression('last left .* greater than drain seqno');
 connection node_2;
 SET DEBUG_SYNC = 'RESET';
 CALL mtr.add_suppression("inconsistent with group");
+CALL mtr.add_suppression("RAFT: Inconsistent with group. My vote is: ");
 CALL mtr.add_suppression("Failed to send NBO-end");
 CALL mtr.add_suppression("NBO phase two begin failed for:");
 CALL mtr.add_suppression("Failed to report last committed .*");

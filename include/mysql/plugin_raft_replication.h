@@ -28,7 +28,7 @@ extern "C"
     API for Raft replication plugin (MYSQL_REPLICATION_PLUGIN).
   */
 
-#define MYSQL_RAFT_REPLICATION_INTERFACE_VERSION 0x0202
+#define MYSQL_RAFT_REPLICATION_INTERFACE_VERSION 0x0203
 
 /*
   Helper macros and type definitions.
@@ -437,6 +437,19 @@ extern "C"
      * Get PSI_socket_key for plugin connections
      */
     PSI_socket_key (*get_psi_socket_key)();
+
+    /**
+     * Called when the persistent inconsistent state of the node changes,
+     * and once when the plugin is initialized if the node was left
+     * inconsistent by a previous run. The node becomes inconsistent when it
+     * loses an error vote; this is recorded in the state file (like zeroing
+     * the state UUID in Galera) and lasts until the node has been brought
+     * back in sync with the cluster, i.e. has successfully joined after an
+     * SST. May be called with plugin mutexes held, must not block.
+     * @param ctx Handler context
+     * @param inconsistent True if the node is inconsistent
+     */
+    void (*handle_inconsistency)(rrp_handler_context_t *, bool inconsistent);
     /** Server side context passed to callback functions. */
     rrp_handler_context_t *context;
   } rrp_handler_t;
