@@ -1,5 +1,5 @@
 # This file purpose is to set up node 4 to require SST which is artificaially
-# prolonged and as a result accumulate sufficient relication queue.
+# prolonged and as a result accumulate sufficient replication queue.
 # The contents of the qeuee are controlled in the sourcing test files.
 
 --source include/galera_cluster.inc
@@ -8,8 +8,12 @@
 --source include/have_debug_sync.inc
 
 # Make sure that the test is operating on the right version of galera library.
---let $galera_version=26.4.19
-source ../wsrep/include/check_galera_version.inc;
+# (only applicable to the Galera provider, not Raft)
+if (!$galera_have_raft)
+{
+  --let $galera_version=26.4.19
+  --source ../wsrep/include/check_galera_version.inc
+}
 
 --let $node_1=node_1
 --let $node_2=node_2

@@ -2,8 +2,6 @@
 # Test a case where a vote happens in JOINED state after SST on a writeset
 # that should be applied.
 #
---let $raft_skip_reason = Test does not yet work with Raft Plugin
---source include/not_raft_plugin.inc
 
 --source galera_vote_joined_begin.inc
 #
@@ -73,3 +71,7 @@ CALL mtr.add_suppression("BF applier thread=.+ failed to open_and_lock_tables fo
 CALL mtr.add_suppression("Event 3 Write_rows_v1 apply failed: 1146");
 CALL mtr.add_suppression("Inconsistency detected: Inconsistent by consensus");
 CALL mtr.add_suppression("Failed to apply write set: gtid:");
+CALL mtr.add_suppression("RAFT: Inconsistent with group. My vote is: ");
+CALL mtr.add_suppression("WSREP: Applying error .* is inconsistent with the group. Node failure.");
+CALL mtr.add_suppression("WSREP: Wsrep startup was interrupted");
+CALL mtr.add_suppression("Aborting");

@@ -1,0 +1,10 @@
+--- galera_vote_joined_apply.result
++++ galera_vote_joined_apply,raft.reject
+@@ -2,7 +2,6 @@
+ connection node_3;
+ connection node_2;
+ connection node_1;
+-# Correct Galera library found
+ connection node_1;
+ connection node_2;
+ connection node_3;
