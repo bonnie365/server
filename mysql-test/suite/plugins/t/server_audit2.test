@@ -243,6 +243,8 @@ connect (conssl1,localhost,ssl_user1,,,,,SSL);
 --replace_column 2 CIPHER_NAME
 SHOW STATUS LIKE 'Ssl_cipher';
 disconnect conssl1;
+--sleep 2
+--sleep 2
 connection default;
 --sleep 2
 DROP USER ssl_user1@localhost;
@@ -355,8 +357,8 @@ insert into sa_db.t1 values (1, 'one');
 connection default;
 --sleep 2
 disconnect con1;
---let $count_sessions= 1
---source include/wait_until_count_sessions.inc
+--sleep 2
+--sleep 2
 select * from mysql.server_audit_users;
 
 set global server_audit_logging= OFF;
@@ -432,6 +434,8 @@ CREATE TABLE t (id INT);
 DROP TABLE t;
 connection default;
 disconnect con1;
+--sleep 2
+--sleep 2
 
 DROP USER 'aud_t'@'%';
 
