@@ -25,7 +25,7 @@ SET SESSION wsrep_on = OFF;
 --let $wait_condition = SELECT VARIABLE_VALUE = 1 FROM INFORMATION_SCHEMA.GLOBAL_STATUS WHERE VARIABLE_NAME = 'wsrep_cluster_size';
 --source include/wait_condition.inc
 
---source ../galera/include/kill_galera.inc
+--source include/kill_galera.inc
 
 #
 # Attempt to bootstrap node #1 with WSREP_ON=OFF, should fail 
@@ -59,3 +59,4 @@ let $restart_noprint=2;
 DROP TABLE t1;
 
 --source include/auto_increment_offset_restore.inc
+--source include/galera_end.inc

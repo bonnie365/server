@@ -12,3 +12,5 @@ Killing server ...
 connection node_1;
 connection node_2;
 DROP TABLE t1;
+disconnect node_2;
+disconnect node_1;
