@@ -29,6 +29,10 @@ ERROR 40001: Deadlock found when trying to get lock; try restarting transaction
 PS_execute;
 commit;
 PS_close;
+set session wsrep_sync_wait=0;
+select count(*) AS_EXPECT_4 from t;
+AS_EXPECT_4
+4
 select * from t;
 i	j
 1	node2
@@ -36,3 +40,5 @@ i	j
 5	node1
 7	node1
 drop table t;
+disconnect node_2;
+disconnect node_1;

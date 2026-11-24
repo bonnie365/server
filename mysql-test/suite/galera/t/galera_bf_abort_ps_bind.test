@@ -56,6 +56,12 @@ commit;
 
 --PS_close
 
+set session wsrep_sync_wait=0;
+--let $wait_condition = SELECT COUNT(*) = 4 FROM t
+--source include/wait_condition.inc
+select count(*) AS_EXPECT_4 from t;
 select * from t;
 
 drop table t;
+
+--source include/galera_end.inc
