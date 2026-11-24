@@ -74,6 +74,8 @@ SET(PLUGINS_NOT_SUPPORTED
   "handlersocket"
   "mroonga"
   "oqgraph"
+  "plugin_name_ascii"
+  "plugin_name_non_ascii"
   "qa_auth_client"
   "qa_auth_interface"
   "qa_auth_server"
