@@ -37,9 +37,7 @@
 #include <strfunc.h>                           // strconvert()
 #include "debug_sync.h"
 #ifdef WITH_WSREP
-#include "wsrep_server_state.h"
-#include "wsrep_mysqld.h"
-#include "wsrep_sst.h"
+#include "wsrep_backup.h"
 #endif /* WITH_WSREP */
 
 static const char *stage_names[]=
@@ -297,41 +295,9 @@ static bool backup_block_ddl(THD *thd)
   thd->clear_error();
 
 #ifdef WITH_WSREP
-  DBUG_ASSERT(thd->wsrep_desynced_backup_stage == false);
-  if (WSREP_NNULL(thd))
-  {
-    Wsrep_server_state &server_state= Wsrep_server_state::instance();
-
-    /*
-      If user is specifically choosing to allow BF aborting for
-      BACKUP STAGE BLOCK_DDL lock holder, then do not desync and
-      pause the node from cluster replication. e.g. mariabackup
-      uses BACKUP STATE BLOCK_DDL; and will be abortable by this.
-    */
-    bool mariabackup= (server_state.state() == Wsrep_server_state::s_donor
-                       && !strcmp(wsrep_sst_method, "mariabackup"));
-    bool allow_bf= wsrep_check_mode(WSREP_MODE_BF_MARIABACKUP);
-    bool pause_and_desync= true;
-
-    if ((allow_bf) || (mariabackup))
-    {
-      pause_and_desync= false;
-    }
-
-    if (pause_and_desync)
-    {
-      if (wsrep_backup_pause(thd, backup_flush_ticket, true).is_undefined())
-        DBUG_RETURN(1);
-
-      WSREP_INFO("Server desynched from group during BACKUP STAGE BLOCK_DDL.");
-      DEBUG_SYNC(thd, "wsrep_backup_stage_after_desync_and_pause");
-    }
-    else
-    {
-      WSREP_INFO("Server not desynched from group at BLOCK_DDL because %s is used.",
-                 allow_bf ? "WSREP_MODE_BF_MARIABACKUP" : wsrep_sst_method);
-    }
-  }
+  if (wsrep_backup_stage_pause(thd, backup_flush_ticket,
+                               BACKUP_WAIT_FOR_FLUSH))
+    DBUG_RETURN(1);
 #endif /* WITH_WSREP */
 
   /*
@@ -415,24 +381,8 @@ static bool backup_block_commit(THD *thd)
   thd->clear_error();
 
 #ifdef WITH_WSREP
-  if (WSREP_NNULL(thd) && !thd->wsrep_desynced_backup_stage)
-  {
-    Wsrep_server_state &server_state= Wsrep_server_state::instance();
-    bool mariabackup= (server_state.state() == Wsrep_server_state::s_donor
-                       && !strcmp(wsrep_sst_method, "mariabackup"));
-
-    /* If this node is donor and mariabackup is not used
-       we desync and pause provider here if it is not yet done.
-    */
-    if (!mariabackup)
-    {
-      if (wsrep_backup_pause(thd, backup_flush_ticket, true).is_undefined())
-        DBUG_RETURN(1);
-
-      WSREP_INFO("Server desynched from group during BACKUP STAGE BLOCK_COMMIT.");
-      DEBUG_SYNC(thd, "wsrep_backup_stage_commit_after_desync_and_pause");
-    }
-  }
+  if (wsrep_backup_stage_pause(thd, backup_flush_ticket, BACKUP_LOCK_COMMIT))
+    DBUG_RETURN(1);
 #endif /* WITH_WSREP */
 
   DBUG_RETURN(0);
@@ -461,23 +411,12 @@ bool backup_end(THD *thd)
     backup_stage= BACKUP_FINISHED;
     thd->current_backup_stage= BACKUP_FINISHED;
 #ifdef WITH_WSREP
-    // If node was desynced, resume and resync
-    if (thd->wsrep_desynced_backup_stage)
-    {
-      Wsrep_server_state &server_state= Wsrep_server_state::instance();
-      DEBUG_SYNC(thd, "wsrep_backup_stage_before_resume_and_resync");
-      THD_STAGE_INFO(thd, stage_waiting_flow);
-      WSREP_DEBUG("backup_end: waiting for flow control for %s",
-                  wsrep_thd_query(thd));
-      server_state.resume_and_resync();
-      DEBUG_SYNC(thd, "wsrep_backup_stage_after_resume_and_resync");
-    }
+    DEBUG_SYNC(thd, "wsrep_backup_stage_before_resume_and_resync");
+    wsrep_backup_resume(thd);
+    DEBUG_SYNC(thd, "wsrep_backup_stage_after_resume_and_resync");
 #endif /* WITH_WSREP */
     /* Release after the resume: a waiting TOI fails while paused */
     thd->mdl_context.release_lock(old_ticket);
-#ifdef WITH_WSREP
-    thd->wsrep_desynced_backup_stage= false;
-#endif /* WITH_WSREP */
   }
   DBUG_RETURN(0);
 }

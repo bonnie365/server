@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <thread>
+#include "my_atomic_wrapper.h"
 #include "dur_prop.h"
 #include <waiting_threads.h>
 #include "sql_const.h"
@@ -3730,7 +3731,8 @@ public:
   enum enum_thread_type system_thread;
   enum backup_stages current_backup_stage;
 #ifdef WITH_WSREP
-  bool wsrep_desynced_backup_stage;
+  /* Backup lock holder paused the provider: see wsrep_backup.h */
+  Atomic_relaxed<bool> wsrep_backup_paused;
 #endif /* WITH_WSREP */
   /*
     Current or next transaction isolation level.

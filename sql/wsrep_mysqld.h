@@ -511,8 +511,6 @@ wsrep_handle_mdl_conflict(MDL_context *requestor_ctx,
                           const MDL_ticket *ticket,
                           const MDL_key *key);
 
-wsrep::seqno wsrep_backup_pause(THD *thd, MDL_ticket *ticket, bool desync);
-
 enum wsrep_thread_type {
   WSREP_APPLIER_THREAD=1,
   WSREP_ROLLBACKER_THREAD=2

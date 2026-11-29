@@ -260,7 +260,7 @@ enum enum_mdl_type {
 };
 
 
-/** Backup locks */
+/** Backup locks. Galera: see wsrep_backup.h. */
 
 /**
   Block concurrent backup

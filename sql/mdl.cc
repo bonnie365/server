@@ -1749,7 +1749,7 @@ MDL_lock::can_grant_lock(enum_mdl_type type_arg,
 #ifdef WITH_WSREP
   /*
     A pending backup lock can wait for a local commit that waits for this
-    BF thread in the provider order.
+    BF thread in the provider order. See wsrep_backup.h.
   */
   if (key.mdl_namespace() == MDL_key::BACKUP &&
       wsrep_thd_is_BF(requestor_ctx->get_thd(), false))

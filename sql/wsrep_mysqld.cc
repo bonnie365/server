@@ -3656,8 +3656,9 @@ bool wsrep_handle_mdl_conflict(MDL_context *requestor_ctx,
 
   THD *granted_thd= ticket->get_ctx()->get_thd();
 
+  /* BF threads and backup locks: see wsrep_backup.h */
   if (key->mdl_namespace() == MDL_key::BACKUP &&
-      granted_thd->wsrep_desynced_backup_stage)
+      granted_thd->wsrep_backup_paused)
   {
     wsrep_mdl_log(WSREP_MDL_DEBUG, "MDL conflict, provider paused for backup",
                   request_thd, granted_thd, ticket, key);
@@ -3736,29 +3737,6 @@ bool wsrep_handle_mdl_conflict(MDL_context *requestor_ctx,
   mysql_mutex_unlock(&granted_thd->LOCK_thd_kill);
   DEBUG_SYNC(request_thd, "after_wsrep_thd_abort");
   return false;
-}
-
-/**
-  Pause the provider for a backup lock holder. The BF threads that wait
-  for the backup lock get it first: the pause waits for them. See
-  wsrep_handle_mdl_conflict().
-
-  @param thd     backup lock holder
-  @param ticket  its backup lock
-  @param desync  desync the node before the pause
-
-  @return pause seqno, undefined on failure
-*/
-wsrep::seqno wsrep_backup_pause(THD *thd, MDL_ticket *ticket, bool desync)
-{
-  Wsrep_server_state &server_state= Wsrep_server_state::instance();
-  thd->wsrep_desynced_backup_stage= true;
-  ticket->reschedule_waiters();
-  wsrep::seqno seqno= desync ? server_state.desync_and_pause()
-                             : server_state.pause();
-  if (seqno.is_undefined())
-    thd->wsrep_desynced_backup_stage= false;
-  return seqno;
 }
 
 /**/

@@ -80,8 +80,7 @@
 #include "sql_handler.h"
 #include <hash.h>
 #ifdef WITH_WSREP
-#include "wsrep_mysqld.h"
-#include "wsrep_server_state.h"
+#include "wsrep_backup.h"
 #endif
 
 /**
@@ -1139,29 +1138,11 @@ void Global_read_lock::unlock_global_read_lock(THD *thd)
   }
 
 #ifdef WITH_WSREP
-  if (m_state == GRL_ACQUIRED_AND_BLOCKS_COMMIT &&
-      thd->wsrep_desynced_backup_stage)
+  if (m_state == GRL_ACQUIRED_AND_BLOCKS_COMMIT)
   {
-    Wsrep_server_state& server_state= Wsrep_server_state::instance();
     DEBUG_SYNC(thd, "wsrep_unlock_global_read_lock_before_resume");
-    if (server_state.state() == Wsrep_server_state::s_donor ||
-        (WSREP_NNULL(thd) &&
-         server_state.state() != Wsrep_server_state::s_synced))
-    {
-      server_state.resume();
-      wsrep_locked_seqno= WSREP_SEQNO_UNDEFINED;
-    }
-    else if (WSREP_NNULL(thd) &&
-             server_state.state() == Wsrep_server_state::s_synced)
-    {
-      THD_STAGE_INFO(thd, stage_waiting_flow);
-      WSREP_DEBUG("unlock_global_read_lock: waiting for flow control for %s",
-                  wsrep_thd_query(thd));
-      server_state.resume_and_resync();
-      DEBUG_SYNC(thd, "wsrep_unlock_global_read_lock_after_resume_and_resync");
-      wsrep_locked_seqno= WSREP_SEQNO_UNDEFINED;
-    }
-    thd->wsrep_desynced_backup_stage= false;
+    wsrep_backup_resume(thd);
+    DEBUG_SYNC(thd, "wsrep_unlock_global_read_lock_after_resume_and_resync");
   }
 #endif /* WITH_WSREP */
 
@@ -1208,25 +1189,8 @@ bool Global_read_lock::make_global_read_lock_block_commit(THD *thd)
   m_state= GRL_ACQUIRED_AND_BLOCKS_COMMIT;
 
 #ifdef WITH_WSREP
-  /* Native threads should bail out before wsrep operations to follow.
-     Donor servicing thread is an exception, it should pause provider
-     but not desync, as it is already desynced in donor state.
-     Desync should be called only when we are in synced state.
-  */
-  Wsrep_server_state& server_state= Wsrep_server_state::instance();
-  wsrep::seqno paused_seqno;
-  if (server_state.state() != Wsrep_server_state::s_donor &&
-      !WSREP_NNULL(thd))
-    DBUG_RETURN(FALSE);
-  paused_seqno= wsrep_backup_pause(thd, m_mdl_global_read_lock,
-                                   server_state.state() ==
-                                   Wsrep_server_state::s_synced);
-  WSREP_INFO("Server paused at: %lld", paused_seqno.get());
-  if (paused_seqno.get() >= 0)
-  {
-    wsrep_locked_seqno= paused_seqno.get();
-  }
-  DEBUG_SYNC(thd, "wsrep_global_read_lock_block_commit_after_pause");
+  /* FTWRL continues when the pause fails */
+  (void) wsrep_ftwrl_pause(thd, m_mdl_global_read_lock);
 #endif /* WITH_WSREP */
   DBUG_RETURN(FALSE);
 }
