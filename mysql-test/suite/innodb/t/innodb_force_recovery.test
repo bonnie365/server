@@ -165,3 +165,23 @@ insert into t2 values(9,10);
 select * from t2;
 drop table t2;
 show tables;
+
+--echo #
+--echo # MDEV-42647 Non-core dictionary tables not loaded with
+--echo # innodb_force_recovery=6
+--echo #
+
+CREATE TABLE parent (a INT PRIMARY KEY, b INT AS (a) VIRTUAL) ENGINE=InnoDB;
+CREATE TABLE child (a INT, FOREIGN KEY (a) REFERENCES parent(a)) ENGINE=InnoDB;
+
+--let $restart_parameters= --innodb-force-recovery=6
+--source include/restart_mysqld.inc
+SHOW CREATE TABLE parent;
+SHOW CREATE TABLE child;
+SELECT FOR_NAME, REF_NAME FROM INFORMATION_SCHEMA.INNODB_SYS_FOREIGN;
+CHECK TABLE parent;
+CHECK TABLE child;
+
+--let $restart_parameters=
+--source include/restart_mysqld.inc
+DROP TABLE child, parent;

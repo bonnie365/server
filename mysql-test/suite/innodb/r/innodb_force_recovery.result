@@ -129,3 +129,35 @@ f1	f2
 drop table t2;
 show tables;
 Tables_in_test
+#
+# MDEV-42647 Non-core dictionary tables not loaded with
+# innodb_force_recovery=6
+#
+CREATE TABLE parent (a INT PRIMARY KEY, b INT AS (a) VIRTUAL) ENGINE=InnoDB;
+CREATE TABLE child (a INT, FOREIGN KEY (a) REFERENCES parent(a)) ENGINE=InnoDB;
+# restart: --innodb-force-recovery=6
+SHOW CREATE TABLE parent;
+Table	Create Table
+parent	CREATE TABLE `parent` (
+  `a` int(11) NOT NULL,
+  `b` int(11) GENERATED ALWAYS AS (`a`) VIRTUAL,
+  PRIMARY KEY (`a`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci
+SHOW CREATE TABLE child;
+Table	Create Table
+child	CREATE TABLE `child` (
+  `a` int(11) DEFAULT NULL,
+  KEY `a` (`a`),
+  CONSTRAINT `child_ibfk_1` FOREIGN KEY (`a`) REFERENCES `parent` (`a`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci
+SELECT FOR_NAME, REF_NAME FROM INFORMATION_SCHEMA.INNODB_SYS_FOREIGN;
+FOR_NAME	REF_NAME
+test/child	test/parent
+CHECK TABLE parent;
+Table	Op	Msg_type	Msg_text
+test.parent	check	status	OK
+CHECK TABLE child;
+Table	Op	Msg_type	Msg_text
+test.child	check	status	OK
+# restart
+DROP TABLE child, parent;
